@@ -114,6 +114,14 @@ def compare(a: Path, b: Path, pitch_tol: float, strict_struct: bool = False) -> 
     proc = subprocess.run(cmd, capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
     out = (proc.stdout or "") + (proc.stderr or "")
+    if not out.strip():
+        # 比对子进程一个字都没输出 → 它没跑起来（解释器异常 / 被杀 / 脚本路径失效）。
+        # 必须显式报错，不能只给一个沉默的 FAIL。
+        print("[ERROR] 比对子进程无任何输出（退出码 %s），无法判定。" % proc.returncode)
+        print("        快照 A: %s" % a)
+        print("        快照 B: %s" % b)
+        print("        比对器: %s" % COMPARE_SCRIPT)
+        return False
     print(out.rstrip())
     return proc.returncode == 0
 
