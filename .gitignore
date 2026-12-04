@@ -30,7 +30,7 @@ projects/HighwayDrive/_probe_*
 
 # A/B 对比用的一次性产物（仓库根的临时脚本与截图目录，用完即删，不入库）
 /_ab_*/
-/_tmp_old_road_*.gd
+/_tmp_old_road*.gd
 
 # WorkBuddy 本地记忆与工作区数据（不入库）
 .workbuddy/
