@@ -15,10 +15,21 @@
    这正是「19.01 平均像素差」那个假结论的成因）；
 2. 在副本上跑 N 次 dump_scene_state.gd，每次出一份场景树状态快照；
 3. 用 compare_scene_state.py 两两比对：
-   · 非车辆子树（世界/道路/地形/景观/材质/网格）要求逐字节一致；
+   · 非车辆子树（世界/道路/地形/景观/材质/网格）要求一致（**归一化后**）；
    · 车辆子树的 pitch 用容差判定（容差是给「车辆行为真实漂移」留的闸；
      快照时机确定 → 同一份代码两次运行 Δpitch 实测为 0）；
    · 整车没生成时直接 FAIL，不给「两次完全一致」的假绿灯。
+
+结构归一化（跨版本比对的关键）
+------------------------------
+组件化重构会**插入容器节点**，Godot 内部实例号也会**整体偏移**，
+两者都会让路径字符串变掉，但都不是行为漂移。比对器因此做两级归一化：
+  1. 实例号归一化：`@154` → `@#`（`@Node3D@154` ≡ `@Node3D@155`）；
+  2. 末段名等价匹配：归一化后仍只在一侧存在的路径按末段节点名配对，
+     数据一致 → 判「结构重排（父层级变化）」，**不判失败**；
+     配不上或数据不一致 → 判「真实节点增删」，判失败。
+纯容器路径（无 MESH/材质/相机/光源载荷）单独增删 → 不判失败。
+想把这些也当失败，加 `--strict-struct`。
 
 为什么不用像素比对
 ------------------
@@ -95,9 +106,11 @@ def run_once(godot: Path, proj: Path, dump_script: Path, out_path: Path,
     return proc.returncode
 
 
-def compare(a: Path, b: Path, pitch_tol: float) -> bool:
+def compare(a: Path, b: Path, pitch_tol: float, strict_struct: bool = False) -> bool:
     cmd = [sys.executable, str(COMPARE_SCRIPT), str(a), str(b),
            "--pitch-tol", str(pitch_tol)]
+    if strict_struct:
+        cmd.append("--strict-struct")
     proc = subprocess.run(cmd, capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
     out = (proc.stdout or "") + (proc.stderr or "")
@@ -143,6 +156,8 @@ def main() -> int:
                          "而不是同一项目跑两次")
     ap.add_argument("--out-dir", type=Path, default=None, help="快照输出目录")
     ap.add_argument("--pitch-tol", type=float, default=1e-6, help="pitch 容差（弧度）")
+    ap.add_argument("--strict-struct", action="store_true",
+                    help="结构重排 / 空容器节点增删也算失败（默认不算）")
     ap.add_argument("--keep", action="store_true", help="保留临时副本与快照")
     args = ap.parse_args()
 
@@ -175,7 +190,7 @@ def main() -> int:
             new_snap = snapshot(godot, args.project, tmp_root, "NEW", args.level)
             print()
             print("=== 比对 OLD vs NEW（跨版本）===")
-            ok = compare(old_snap, new_snap, args.pitch_tol)
+            ok = compare(old_snap, new_snap, args.pitch_tol, args.strict_struct)
             print()
             print("=== 总判定: %s ===" % ("PASS" if ok else "FAIL"))
             if not ok:
@@ -194,7 +209,7 @@ def main() -> int:
         all_ok = True
         for a, b in itertools.combinations(snaps, 2):
             print("=== 比对 %s vs %s ===" % (a.name, b.name))
-            if not compare(a, b, args.pitch_tol):
+            if not compare(a, b, args.pitch_tol, args.strict_struct):
                 all_ok = False
             print()
 

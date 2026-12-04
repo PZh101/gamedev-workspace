@@ -26,17 +26,18 @@
 结构归一化（跨版本比对的关键）
 ------------------------------
 组件化重构会在场景树里**插入容器节点**，Godot 的内部实例号也会**整体偏移**，
-两者都会让「路径字符串」变掉，但**都不是行为漂移**。本工具因此做两级归一化：
+两者都会让「路径字符串」变掉，但**都不是行为漂移**。本工具做两级归一化：
 
   1. **实例号归一化**：路径里的 `@154` → `@#`
      （例：`RoadSystem/RoadSigns/@Node3D@154` ≡ `.../@Node3D@155`）
-  2. **末段名等价匹配**：归一化后仍只在一侧存在的节点，按**末段节点名**配对。
-     配对成功且数据指纹完全一致 → 判为「结构重排（父层级变化）」，
+     同一归一化路径下的多个节点按**内容多重集**比较，数量变化也算差异。
+  2. **末段名等价匹配**：归一化后仍只在一侧存在的路径，按**末段节点名**配对。
+     配对成功且数据完全一致 → 判为「结构重排（父层级变化）」，
      属于组件化的必然结果，**不判 FAIL**；
-     配对不上、或数据指纹不一致 → 判为「真实节点增删」，**判 FAIL**。
+     配对不上、或数据不一致 → 判为「真实节点增删」，**判 FAIL**。
 
-  · 纯容器节点（没有任何 MESH/MMESH/CAM/LIGHT/SUBVP 数据）单独增删
-    → 判为「空容器节点增删」，**不判 FAIL**（它不产生任何可见效果）。
+  · 纯容器路径（其下没有任何 MESH/MMESH/CAM/LIGHT/SUBVP 数据）单独增删
+    → 判为「空容器增删」，**不判 FAIL**（它不产生任何可见效果）。
   · 想把这些也当失败，用 `--strict-struct`。
 
 判定规则
@@ -74,7 +75,7 @@ VEH_RE = re.compile(
 )
 # Godot 内部实例号：@Node3D@154 → @Node3D@#
 INST_RE = re.compile(r"@\d+")
-# 可见载荷行：有这些行才算「有渲染效果」的节点
+# 可见载荷行：有这些行才算「有渲染效果」
 PAYLOAD_PREFIXES = ("MESH", "MMESH", "CAM", "LIGHT", "SUBVP")
 
 
@@ -92,10 +93,14 @@ def is_vehicle(path: str) -> bool:
     return path == VEHICLE_PREFIX or path.startswith(VEHICLE_PREFIX + "/")
 
 
-def payload_of(lines) -> str:
-    """节点的可见载荷指纹（MESH/MMESH/CAM/LIGHT/SUBVP 行）。空串 = 纯容器。"""
-    kept = [l.strip() for l in lines if l.strip().startswith(PAYLOAD_PREFIXES)]
-    return "\n".join(kept)
+def data_lines(lines):
+    """节点的附属数据行（去掉 NODE 头）。"""
+    return list(lines[1:])
+
+
+def has_payload(record) -> bool:
+    """这条记录里有没有可见载荷（MESH/MMESH/CAM/LIGHT/SUBVP）。"""
+    return any(l.strip().startswith(PAYLOAD_PREFIXES) for l in record)
 
 
 def index(lines):
@@ -115,11 +120,21 @@ def index(lines):
 
 
 def build_map(nodes):
-    """归一化路径 → [(原始路径, 附属行)]。同一归一化键可能有多个原始路径。"""
+    """归一化路径 → 该路径下所有原始节点的记录（内容排序的多重集）。
+
+    同一个归一化路径可能对应多个原始路径（Godot 的 @Node3D@154 / @155 …），
+    它们必须按**内容多重集**整体比较：数量变了也要看出来。
+    """
     out = {}
+    raws = {}
     for raw, lines in nodes:
-        out.setdefault(norm_path(raw), []).append((raw, lines))
-    return out
+        key = norm_path(raw)
+        out.setdefault(key, []).append(data_lines(lines))
+        raws.setdefault(key, []).append(raw)
+    for key in out:
+        out[key].sort(key=lambda rec: "\n".join(rec))
+        raws[key].sort()
+    return out, raws
 
 
 def car_body_present(nodes) -> bool:
@@ -140,138 +155,117 @@ def find_veh_lines(lines):
     return out
 
 
-def _data_lines(lines):
-    """节点的附属数据行（去掉 NODE 头）。用于「结构重排」时的指纹比对。"""
-    return [l for l in lines[1:]]
+def _only_transform_diff(a_records, b_records) -> bool:
+    """差异是否只是 global_transform（pitch 抖动传导），而非真实内容变化。"""
+    if len(a_records) != len(b_records):
+        return False
+    a2 = sorted(tuple(l for l in rec if not l.strip().startswith("XFORM"))
+                for rec in a_records)
+    b2 = sorted(tuple(l for l in rec if not l.strip().startswith("XFORM"))
+                for rec in b_records)
+    return a2 == b2
 
 
-def compare_scope(a_map, b_map, want_vehicle, args, label):
-    """比对某一棵子树。
+def compare_scope(a_map, b_map, want_vehicle, args, label, a_raw=None, b_raw=None):
+    """比对某一棵子树。返回 (ok, report_lines)。"""
+    a_keys = {k for k in a_map if is_vehicle(k) == want_vehicle}
+    b_keys = {k for k in b_map if is_vehicle(k) == want_vehicle}
+    a_node_cnt = sum(len(a_raw[k]) for k in a_keys) if a_raw else len(a_keys)
+    b_node_cnt = sum(len(b_raw[k]) for k in b_keys) if b_raw else len(b_keys)
 
-    返回 (ok, report_lines)。report_lines 是可直接打印的说明行。
-    """
-    a_keys = {k: v for k, v in a_map.items() if is_vehicle(k) == want_vehicle}
-    b_keys = {k: v for k, v in b_map.items() if is_vehicle(k) == want_vehicle}
+    common = sorted(a_keys & b_keys)
+    only_a = sorted(a_keys - b_keys)
+    only_b = sorted(b_keys - a_keys)
 
-    common = [k for k in a_keys if k in b_keys]
-    only_a = [k for k in a_keys if k not in b_keys]
-    only_b = [k for k in b_keys if k not in a_keys]
-
-    # 同键但内容不同（归一化后仍不同 → 真实差异）
     content_diff = []
     for k in common:
-        la = a_keys[k][0][1]
-        lb = b_keys[k][0][1]
-        if la != lb:
-            content_diff.append((k, la, lb))
+        if a_map[k] != b_map[k]:
+            content_diff.append(k)
 
-    # ---- 「仅一侧存在」的节点：先按末段名配对 ----
-    b_by_leaf = {}
+    # ---- 「仅一侧存在」的路径：先按末段名配对（结构重排）----
+    b_leaf = {}
     for k in only_b:
-        b_by_leaf.setdefault(leaf(k), []).append(k)
-    a_by_leaf = {}
+        b_leaf.setdefault(leaf(k), []).append(k)
+    used_b = set()
+    rearranged = []
+    empty_added = []
+    empty_removed = []
+    real_only_a = []
+    real_only_b = []
+
     for k in only_a:
-        a_by_leaf.setdefault(leaf(k), []).append(k)
-
-    rearranged = []      # 结构重排（父层级变化，数据一致）
-    empty_added = []     # 空容器节点新增
-    empty_removed = []   # 空容器节点删除
-    real_only_a = []     # 真实节点删除
-    real_only_b = []     # 真实节点新增
-
-    matched_b = set()
-    matched_a = set()
-    for k in sorted(only_a):
-        la = a_keys[k][0][1]
-        lk = leaf(k)
-        cand = b_by_leaf.get(lk, [])
         hit = None
-        for ck in cand:
-            if ck in matched_b:
+        for ck in b_leaf.get(leaf(k), []):
+            if ck in used_b:
                 continue
-            lb = b_keys[ck][0][1]
-            if _data_lines(la) == _data_lines(lb):
+            if a_map[k] == b_map[ck]:
                 hit = ck
                 break
         if hit:
             rearranged.append((k, hit))
-            matched_a.add(k)
-            matched_b.add(hit)
-        elif not payload_of(la):
+            used_b.add(hit)
+        elif not any(has_payload(rec) for rec in a_map[k]):
             empty_removed.append(k)
-            matched_a.add(k)
         else:
             real_only_a.append(k)
-            matched_a.add(k)
 
-    for k in sorted(only_b):
-        if k in matched_b:
+    for k in only_b:
+        if k in used_b:
             continue
-        lb = b_keys[k][0][1]
-        if not payload_of(lb):
+        if not any(has_payload(rec) for rec in b_map[k]):
             empty_added.append(k)
         else:
             real_only_b.append(k)
 
     # 车辆子树里 pitch 抖动会传导到 global_transform，单独处理
     if want_vehicle:
-        content_diff = [(k, la, lb) for (k, la, lb) in content_diff
-                        if not _only_veh_transform_diff(la, lb)]
+        content_diff = [k for k in content_diff
+                        if not _only_transform_diff(a_map[k], b_map[k])]
 
     ok = not (content_diff or real_only_a or real_only_b)
     if args.strict_struct:
         ok = ok and not (rearranged or empty_added or empty_removed)
 
     lines = []
-    lines.append("节点数 A=%d B=%d | 仅 A 有=%d | 仅 B 有=%d | 内容不同=%d"
-                 % (len(a_keys), len(b_keys),
+    if not a_keys and not b_keys:
+        # 自检：两棵子树都空 → 说明作用域筛选出了问题（例如把函数当成布尔传入），
+        # 这种情况下「零差异」是假绿灯，必须硬失败而不是 PASS。
+        lines.append("   [内部错误] 本子树在两份快照里都没有节点（节点数 0）—— "
+                     "判定逻辑有误，不能据此判 PASS。")
+        return False, lines
+    lines.append("节点数 A=%d B=%d（原始节点 A=%d B=%d）| 仅 A 有=%d | 仅 B 有=%d | 内容不同=%d"
+                 % (len(a_keys), len(b_keys), a_node_cnt, b_node_cnt,
                     len(only_a), len(only_b), len(content_diff)))
     if rearranged:
-        lines.append("   [结构重排] 父层级变化、数据一致 → 不判失败（%d 对）:" % len(rearranged))
+        lines.append("   [结构重排] 父层级变化、数据一致 → 不判失败（%d 组）:" % len(rearranged))
         for k, hit in rearranged[:args.max_report]:
             lines.append("      %s  ≡  %s" % (k, hit))
         if len(rearranged) > args.max_report:
-            lines.append("      …… 还有 %d 对未显示" % (len(rearranged) - args.max_report))
+            lines.append("      …… 还有 %d 组未显示" % (len(rearranged) - args.max_report))
     if empty_added or empty_removed:
-        lines.append("   [空容器节点增删] 无 MESH/材质/相机/光源载荷 → 不判失败（+%d / -%d）:"
+        lines.append("   [空容器增删] 无 MESH/材质/相机/光源载荷 → 不判失败（+%d / -%d）:"
                      % (len(empty_added), len(empty_removed)))
         for k in (empty_added + empty_removed)[:args.max_report]:
             lines.append("      %s" % k)
     if real_only_a:
-        lines.append("   [真实节点删除] %d 个:" % len(real_only_a))
+        lines.append("   [真实节点删除] %d 组:" % len(real_only_a))
         for k in real_only_a[:args.max_report]:
             lines.append("      %s" % k)
     if real_only_b:
-        lines.append("   [真实节点新增] %d 个:" % len(real_only_b))
+        lines.append("   [真实节点新增] %d 组:" % len(real_only_b))
         for k in real_only_b[:args.max_report]:
             lines.append("      %s" % k)
     if content_diff:
-        lines.append("   [内容不同] %d 个:" % len(content_diff))
-        shown = 0
-        for k, la, lb in content_diff:
-            if shown >= args.max_report:
-                break
+        lines.append("   [内容不同] %d 组:" % len(content_diff))
+        for k in content_diff[:args.max_report]:
             lines.append("      %s" % k)
             if args.verbose:
-                for x, y in zip(la, lb):
-                    if x != y:
-                        lines.append("         A: %s" % x.strip()[:200])
-                        lines.append("         B: %s" % y.strip()[:200])
-            shown += 1
+                for ra, rb in zip(a_map[k], b_map[k]):
+                    for x, y in zip(ra, rb):
+                        if x != y:
+                            lines.append("         A: %s" % x.strip()[:200])
+                            lines.append("         B: %s" % y.strip()[:200])
     return ok, lines
-
-
-def _only_veh_transform_diff(la, lb):
-    """车辆子树里，是否只是 XFORM 行不同（pitch 抖动传导）而非真实差异。"""
-    a_m = [l for l in la if l.strip().startswith("XFORM")]
-    b_m = [l for l in lb if l.strip().startswith("XFORM")]
-    if len(a_m) != 1 or len(b_m) != 1:
-        return False
-    if a_m[0] == b_m[0]:
-        return False
-    a_rest = [l for l in la if not l.strip().startswith("XFORM")]
-    b_rest = [l for l in lb if not l.strip().startswith("XFORM")]
-    return a_rest == b_rest
 
 
 def main() -> int:
@@ -282,7 +276,7 @@ def main() -> int:
     ap.add_argument("--pitch-tol", type=float, default=1e-6,
                     help="pitch 允许的绝对偏差（弧度），默认 1e-6")
     ap.add_argument("--strict-struct", action="store_true",
-                    help="结构重排 / 空容器节点增删也算失败（默认不算）")
+                    help="结构重排 / 空容器增删也算失败（默认不算）")
     ap.add_argument("--verbose", action="store_true", help="打印每个差异节点的明细")
     ap.add_argument("--max-report", type=int, default=20, help="最多打印 N 条差异明细")
     args = ap.parse_args()
@@ -292,8 +286,8 @@ def main() -> int:
 
     a_nodes = index(a_lines)
     b_nodes = index(b_lines)
-    a_map = build_map(a_nodes)
-    b_map = build_map(b_nodes)
+    a_map, a_raw = build_map(a_nodes)
+    b_map, b_raw = build_map(b_nodes)
 
     # ---- 整车存在性检查（防「全绿假象」）----
     a_car = car_body_present(a_nodes)
@@ -307,7 +301,8 @@ def main() -> int:
 
     # ---- 非车辆子树 ----
     print("=== 非车辆子树（世界 / 道路 / 地形 / 景观 / 材质 / 网格）===")
-    ok_world, world_lines = compare_scope(a_map, b_map, is_vehicle, args, "world")
+    ok_world, world_lines = compare_scope(a_map, b_map, False, args, "world",
+                                          a_raw, b_raw)
     for l in world_lines:
         print(l)
     if ok_world:
@@ -339,7 +334,8 @@ def main() -> int:
         print("[FAIL] pitch 偏差超出容差。")
 
     # ---- 车辆子树其他内容 ----
-    ok_veh, veh_lines = compare_scope(a_map, b_map, is_vehicle, args, "vehicle")
+    ok_veh, veh_lines = compare_scope(a_map, b_map, True, args, "vehicle",
+                                       a_raw, b_raw)
     for l in veh_lines:
         print(l)
     if not ok_veh:
