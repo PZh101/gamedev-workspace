@@ -2,6 +2,8 @@
 config/name="公路驾驶"
 run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.2", "GL Compatibility")
+boot_splash/bg_color=Color(0.024, 0.043, 0.086, 1)
+boot_splash/show_image=false
 
 [display]
 window/size/viewport_width=1280
@@ -44,6 +46,7 @@ parking_brake={
 ConfigManager="*res://scripts/ConfigManager.gd"
 LevelManager="*res://scripts/LevelManager.gd"
 DebugLogger="*res://scripts/DebugLogger.gd"
+UserSettings="*res://scripts/UserSettings.gd"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

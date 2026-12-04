@@ -168,6 +168,7 @@ func _build_overlay(title: String, actions: Array) -> CanvasLayer:
 	layer.add_child(center)
 
 	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", MenuUI.panel_style())
 	center.add_child(panel)
 
 	var margin := MarginContainer.new()
@@ -185,14 +186,20 @@ func _build_overlay(title: String, actions: Array) -> CanvasLayer:
 	title_label.text = title
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.add_theme_font_size_override("font_size", 40)
+	title_label.add_theme_color_override("font_color", MenuUI.COL_ACCENT)
 	vbox.add_child(title_label)
 
+	var first_button: Button
 	for action: Array in actions:
 		var btn := Button.new()
 		btn.text = str(action[0])
 		btn.custom_minimum_size = Vector2(320.0, 56.0)
-		btn.add_theme_font_size_override("font_size", 24)
+		MenuUI.style_button(btn, 24)
 		var callback: Callable = action[1]
 		btn.pressed.connect(callback)
+		if first_button == null:
+			first_button = btn
 		vbox.add_child(btn)
+	if first_button != null:
+		first_button.grab_focus()
 	return layer

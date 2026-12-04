@@ -1,0 +1,133 @@
+class_name HelpPage
+extends Control
+## 二级页：游戏帮助。左侧分类导航 + 右侧内容区（RichTextLabel）。
+
+signal back_requested
+
+const ACCENT_HEX := "#ffc94d"
+const DIM_HEX := "#9fb0c8"
+
+var _content: RichTextLabel
+var _sections: Array = []   # [{title, bbcode}]
+var _category_group := ButtonGroup.new()
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_sections()
+
+	var back := _make_back_button()
+	back.pressed.connect(func() -> void: back_requested.emit())
+	add_child(back)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", MenuUI.panel_style())
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 18)
+	panel.add_child(vbox)
+
+	var title := MenuUI.style_label(Label.new(), 38)
+	title.text = "游戏帮助"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 22)
+	hbox.custom_minimum_size = Vector2(860.0, 430.0)
+	vbox.add_child(hbox)
+
+	var sidebar := VBoxContainer.new()
+	sidebar.add_theme_constant_override("separation", 10)
+	hbox.add_child(sidebar)
+
+	_content = RichTextLabel.new()
+	_content.bbcode_enabled = true
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content.add_theme_font_size_override("normal_font_size", 20)
+	_content.add_theme_font_size_override("bold_font_size", 22)
+	_content.add_theme_font_size_override("italics_font_size", 20)
+	_content.add_theme_color_override("default_color", MenuUI.COL_TEXT)
+	hbox.add_child(_content)
+
+	# 分类按钮（单选）
+	var first := true
+	for section: Dictionary in _sections:
+		var btn := Button.new()
+		btn.text = str(section["title"])
+		btn.toggle_mode = true
+		btn.button_group = _category_group
+		btn.custom_minimum_size = Vector2(180.0, 48.0)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		MenuUI.style_button(btn, 20)
+		btn.pressed.connect(_on_category.bind(str(section["title"])))
+		sidebar.add_child(btn)
+		if first:
+			btn.button_pressed = true
+			_show_section(0)
+			first = false
+
+func focus_first() -> void:
+	if _content != null and _content.get_parent() != null:
+		var sidebar: Control = _content.get_parent().get_child(0)
+		if sidebar.get_child_count() > 0:
+			sidebar.get_child(0).grab_focus()
+
+func _on_category(title: String) -> void:
+	for i in _sections.size():
+		if _sections[i]["title"] == title:
+			_show_section(i)
+			return
+
+func _show_section(index: int) -> void:
+	if _content == null:
+		return
+	_content.text = str(_sections[index]["bbcode"])
+	MenuUI.fade_in(_content, 6.0, 0.18)
+
+func _build_sections() -> void:
+	_sections = [
+		{"title": "游戏介绍", "bbcode": _intro_text()},
+		{"title": "操作方式", "bbcode": _controls_text()},
+		{"title": "关卡目标", "bbcode": _goals_text()},
+		{"title": "驾驶提示", "bbcode": _tips_text()},
+		{"title": "关于", "bbcode": _about_text()},
+	]
+
+func _intro_text() -> String:
+	return "[b][color=%s]第一视角公路驾驶[/color][/b]\n\n在程序生成的无尽公路上前行，沿路风景按里程逐段变换：[color=%s]草原花海、云杉林海、山乡人家、湖畔湿地、秋色长廊、金色田野、雪岭垯口、丹霞峡谷与古刹山门[/color]。\n\n地面色彩、树林、花田、村舍、湖泊与雪峰会在行驶中依次掠过，屏幕顶部实时显示当前风景名。\n\n公路弯曲起伏，上坡减速、下坡助推；车辆不会自动加速，不给油就靠惯性滑行。" % [ACCENT_HEX, DIM_HEX]
+
+func _controls_text() -> String:
+	return "[b][color=%s]操作方式[/color][/b]\n\n[color=%s]W / ↑[/color]　油门（不给油没有动力，靠惯性滑行）\n[color=%s]S / ↓[/color]　刹车（按住减速，可完全刹停）\n[color=%s]Space[/color]　驻车制动（拉起后锁死车辆，再按释放）\n[color=%s]← / → 或 A / D[/color]　左右转向（松手自动回正，车速越快转向越沉）\n[color=%s]Esc[/color]　暂停菜单（继续行驶 / 返回主菜单）\n\n键盘 [color=%s]↑ ↓[/color] 选择菜单项，[color=%s]Enter[/color] 确认，[color=%s]Esc[/color] 返回上一级。" % \
+		[ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, DIM_HEX, DIM_HEX, DIM_HEX]
+
+func _goals_text() -> String:
+	var text := "[b][color=%s]关卡目标[/color][/b]\n\n在主菜单选择关卡，行驶里程达到目标即通关：\n" % ACCENT_HEX
+	var levels: Array = ConfigManager.get_section("levels", [])
+	for level: Dictionary in levels:
+		var goal := float(level.get("goal_value", 0.0))
+		var goal_text := ("%.0f" % goal) if goal < 10000.0 else ("%.1f万" % (goal / 10000.0))
+		text += "[color=%s]·  %s[/color] —— %s（目标 %s%s）\n" % [
+			DIM_HEX, str(level.get("name", "")), str(level.get("desc", "")),
+			goal_text, str(level.get("unit", ""))]
+	text += "\n也可选择[color=%s]自由驾驶[/color]，无目标闲逛。\n\n关卡定义可在 config/game_config.json 的 levels 段中自由增删修改。" % ACCENT_HEX
+	return text
+
+func _tips_text() -> String:
+	return "[b][color=%s]驾驶提示[/color][/b]\n\n· 上坡减速、下坡助推，长下坡注意提前刹车\n· 刮蹭护栏会摩擦掉速，贴边行驶需谨慎\n· 弯道处车速过快容易撞上护栏，提前减速\n· 驻车制动（Space）可完全锁死车辆，方便观景\n· 沿路风景逐段变换，留意屏幕顶部的风景名提示" % ACCENT_HEX
+
+func _about_text() -> String:
+	return "[b][color=%s]关于[/color][/b]\n\n[color=%s]公路驾驶（Highway Drive）[/color]\n第一视角公路旅行原型，采用 Godot 4.2 引擎开发。\n\n所有数值与关卡集中在 config/game_config.json，可自由调整；发动机与刹车参数可在 tuning_shop 段中配置。\n\n当前为占位原型（Greyboxing）：先用几何体验证玩法与手感，美术资源后续替换。" % [ACCENT_HEX, DIM_HEX]
+
+func _make_back_button() -> Button:
+	var back := Button.new()
+	back.text = "‹  返回"
+	back.position = Vector2(28.0, 24.0)
+	back.custom_minimum_size = Vector2(120.0, 44.0)
+	MenuUI.style_button(back, 20)
+	return back

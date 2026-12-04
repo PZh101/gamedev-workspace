@@ -255,7 +255,7 @@ func _build_road_markings() -> void:
 	var indices := PackedInt32Array()
 
 	# 两侧实线：闭环三角带，顶点直接取路面采样点（含高程），随弯道与坡度连续
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var base := vertices.size()
 		for i in range(n):
 			var f := _frame_at(i)
@@ -383,7 +383,7 @@ func _build_bridges() -> void:
 		if gap > threshold:
 			bridge_len += avg_step
 			var f := _frame_at(i)
-			for side in [-1.0, 1.0]:
+			for side: float in [-1.0, 1.0]:
 				var edge: Vector3 = p + f["normal"] * (side * (half + 0.35))
 				rail_xforms.append(_make_xform(edge, f["tangent"], 1.15))
 				girder_xforms.append(_make_xform(edge, f["tangent"], -0.75))
@@ -454,7 +454,7 @@ func _build_trees() -> void:
 		var seg_index := int(info.get("index", 0))
 		var palette: Variant = info.get("tree_palette", null)
 		var f := _frame_at(i)
-		for side in [-1.0, 1.0]:
+		for side: float in [-1.0, 1.0]:
 			if rng.randf() < skip:
 				continue
 			var offset := half + rng.randf_range(lat_min, lat_max)
@@ -535,7 +535,7 @@ func _build_scatter() -> void:
 			tint = info["tuft_tint"]
 		var seg_index := int(info.get("index", 0))
 		var f := _frame_at(i)
-		for side in [-1.0, 1.0]:
+		for side: float in [-1.0, 1.0]:
 			if rng.randf() < skip_chance:
 				continue
 			var offset := half + rng.randf_range(1.0, lat_max)
@@ -609,7 +609,7 @@ func _build_landmarks() -> void:
 			var s := float(seg["start"]) + (float(k) + 0.5) * float(seg["length"]) / float(count)
 			var idx := int(fposmod(s, total) / total * float(n)) % n
 			var f := _frame_at(idx)
-			for side in [-1.0, 1.0]:
+			for side: float in [-1.0, 1.0]:
 				var offset := half + rng.randf_range(lat_min, lat_max)
 				var base: Vector3 = f["point"] + f["normal"] * (side * offset)
 				# 天然河道/桥位不放地标；湖畔段自带水面，允许靠近水体
@@ -961,7 +961,7 @@ func _create_sign(text: String, basis: Basis, center: Vector3, panel_w: float, p
 	pole_mesh.height = pole_height
 	var pole_mat := StandardMaterial3D.new()
 	pole_mat.albedo_color = Color(0.46, 0.48, 0.51)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var pole := MeshInstance3D.new()
 		pole.name = "SignPole"
 		pole.mesh = pole_mesh
