@@ -5,15 +5,32 @@ extends Node3D
 @onready var _hud: CanvasLayer = $HUD
 @onready var _cockpit: Camera3D = $Vehicle/CockpitCamera
 
+var _progress_label: Label
+var _scenery_label: Label
+var _last_scenery := ""
+var _pause_layer: CanvasLayer
+var _win_layer: CanvasLayer
+
+func _enter_tree() -> void:
+	# 关卡配置覆盖必须在子节点读取配置（_ready）之前生效
+	LevelManager.apply_to(ConfigManager)
+
 func _ready() -> void:
 	_setup_environment()
 	_road.generate()
 	_vehicle.initialize(_road)
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
+	_vehicle.parking_changed.connect(_hud.on_parking_changed)
 	_vehicle.speed_changed.connect(_cockpit.set_speed_reading)
 	_vehicle.distance_changed.connect(_cockpit.set_odometer_reading)
+	_vehicle.distance_changed.connect(LevelManager.update_distance)
 	_vehicle.steer_changed.connect(_cockpit.set_steer_visual)
 	_vehicle.state_changed.connect(_cockpit.set_vehicle_state)
+	LevelManager.progress_changed.connect(_on_progress_changed)
+	LevelManager.level_completed.connect(_on_level_completed)
+	_build_progress_label()
+	_build_scenery_label()
+	_vehicle.distance_changed.connect(_on_scenery_distance)
 
 func _setup_environment() -> void:
 	var env := Environment.new()
@@ -21,6 +38,11 @@ func _setup_environment() -> void:
 	env.background_color = Color(0.53, 0.72, 0.92)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.70, 0.70, 0.72)
+	# 远景雾：把远山与地形边缘融入天色，形成开阔的景深层次
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.74, 0.82, 0.90)
+	env.fog_density = 0.00055
+	env.fog_sky_affect = 0.35
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	world_env.environment = env
@@ -31,3 +53,146 @@ func _setup_environment() -> void:
 	sun.rotation_degrees = Vector3(-50.0, -30.0, 0.0)
 	sun.light_energy = 1.2
 	add_child(sun)
+
+# ---------------------------------------------------------------- 进度显示
+
+func _build_progress_label() -> void:
+	_progress_label = Label.new()
+	_progress_label.name = "LevelProgress"
+	_progress_label.anchor_left = 0.5
+	_progress_label.anchor_right = 0.5
+	_progress_label.offset_left = -360.0
+	_progress_label.offset_right = 360.0
+	_progress_label.offset_top = 20.0
+	_progress_label.offset_bottom = 50.0
+	_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_progress_label.add_theme_font_size_override("font_size", 24)
+	_progress_label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+	_progress_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	_progress_label.add_theme_constant_override("outline_size", 3)
+	if LevelManager.current.is_empty():
+		_progress_label.text = "自由驾驶（Esc 暂停）"
+	else:
+		_progress_label.text = "%s：0 / %s %s（0%%）" % [
+			str(LevelManager.current.get("name", "")),
+			_fmt_num(float(LevelManager.current.get("goal_value", 0.0))),
+			str(LevelManager.current.get("unit", "")),
+		]
+	_hud.add_child(_progress_label)
+
+func _build_scenery_label() -> void:
+	_scenery_label = Label.new()
+	_scenery_label.name = "SceneryLabel"
+	_scenery_label.anchor_left = 0.5
+	_scenery_label.anchor_right = 0.5
+	_scenery_label.offset_left = -360.0
+	_scenery_label.offset_right = 360.0
+	_scenery_label.offset_top = 52.0
+	_scenery_label.offset_bottom = 82.0
+	_scenery_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_scenery_label.add_theme_font_size_override("font_size", 20)
+	_scenery_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.78, 1.0))
+	_scenery_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	_scenery_label.add_theme_constant_override("outline_size", 3)
+	_scenery_label.text = ""
+	_hud.add_child(_scenery_label)
+
+func _on_scenery_distance(distance: float) -> void:
+	var name: String = _road.get_scenery_label(distance)
+	if name == _last_scenery:
+		return
+	_last_scenery = name
+	_scenery_label.text = "" if name.is_empty() else "沿途风景 · %s" % name
+
+func _on_progress_changed(text: String, _ratio: float) -> void:
+	_progress_label.text = text
+
+func _fmt_num(v: float) -> String:
+	if v < 10000.0:
+		return "%.0f" % v
+	return "%.1f万" % (v / 10000.0)
+
+# ---------------------------------------------------------------- 暂停与结算
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Esc 暂停；通关结算界面打开时不再响应
+	if event.is_action_pressed("ui_cancel") and _win_layer == null:
+		_toggle_pause()
+
+func _toggle_pause() -> void:
+	if _pause_layer != null:
+		_resume()
+		return
+	get_tree().paused = true
+	_pause_layer = _build_overlay("已暂停", [
+		["继续行驶", _resume],
+		["返回主菜单", _go_main_menu],
+	])
+
+func _resume() -> void:
+	get_tree().paused = false
+	if _pause_layer != null:
+		_pause_layer.queue_free()
+		_pause_layer = null
+
+func _on_level_completed() -> void:
+	get_tree().paused = true
+	var level_name := str(LevelManager.current.get("name", ""))
+	_win_layer = _build_overlay("通关！%s 圆满结束" % level_name, [
+		["再来一次", _restart],
+		["返回主菜单", _go_main_menu],
+	])
+
+func _restart() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _go_main_menu() -> void:
+	get_tree().paused = false
+	LevelManager.current = {}
+	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+## 通用弹层：半透明遮罩 + 面板 + 标题 + 按钮组（暂停态下可用）
+func _build_overlay(title: String, actions: Array) -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 48)
+	margin.add_theme_constant_override("margin_right", 48)
+	margin.add_theme_constant_override("margin_top", 32)
+	margin.add_theme_constant_override("margin_bottom", 32)
+	panel.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 18)
+	margin.add_child(vbox)
+
+	var title_label := Label.new()
+	title_label.text = title
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_label.add_theme_font_size_override("font_size", 40)
+	vbox.add_child(title_label)
+
+	for action: Array in actions:
+		var btn := Button.new()
+		btn.text = str(action[0])
+		btn.custom_minimum_size = Vector2(320.0, 56.0)
+		btn.add_theme_font_size_override("font_size", 24)
+		var callback: Callable = action[1]
+		btn.pressed.connect(callback)
+		vbox.add_child(btn)
+	return layer

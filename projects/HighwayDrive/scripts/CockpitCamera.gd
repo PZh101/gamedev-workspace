@@ -15,6 +15,9 @@ var _digital_info: Label3D
 var _vehicle: Node3D
 var _mirror_cameras: Array[Camera3D] = []
 var _mirror_sides: Array[float] = []
+var _mirror_vps: Array[SubViewport] = []   # 后视镜副视口（轮询降频渲染，降低 GPU 开销）
+var _frame_idx := 0
+var _mirror_interval := 3
 var _center_mirror_camera: Camera3D
 var _mirror_camera_local := Vector3(1.05, 0.05, -0.98)
 var _mirror_look_local := Vector3(2.0, -0.5, 6.0)
@@ -43,11 +46,19 @@ func _ready() -> void:
 	make_current()
 	_build_interior()
 	_build_mirrors()
+	_mirror_interval = maxi(1, int(ConfigManager.get_value("camera", "mirror_update_interval", 3)))
 	_sync_mirror_cameras()
 	_update_instrument()
 
 func _process(_delta: float) -> void:
 	_sync_mirror_cameras()
+	# 后视镜降频轮询：每 N 帧只刷新一个副视口（整体世界渲染次数 3→1），
+	# 镜像内容小且位于视野边缘，20Hz 左右的刷新肉眼几乎无感
+	_frame_idx += 1
+	if _mirror_interval > 1 and not _mirror_vps.is_empty():
+		if _frame_idx % _mirror_interval == 0:
+			var vp := _mirror_vps[(_frame_idx / _mirror_interval) % _mirror_vps.size()]
+			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func set_steer_visual(steer_angle: float) -> void:
 	_steer_angle = steer_angle
@@ -531,8 +542,9 @@ func _build_mirrors() -> void:
 		vp.size = Vector2i(vp_w, vp_h)
 		vp.transparent_bg = false
 		vp.world_3d = get_world_3d()
-		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		_interior.add_child(vp)
+		_mirror_vps.append(vp)
 
 		var view_cam := Camera3D.new()
 		view_cam.name = "MirrorCam_" + side_name
@@ -600,8 +612,9 @@ func _build_center_mirror() -> void:
 	vp.size = Vector2i(vp_conf[0], vp_conf[1])
 	vp.transparent_bg = false
 	vp.world_3d = get_world_3d()
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_interior.add_child(vp)
+	_mirror_vps.append(vp)
 
 	_center_mirror_camera = Camera3D.new()
 	_center_mirror_camera.name = "CenterMirrorCam"

@@ -1,0 +1,55 @@
+extends Node
+## 关卡管理（自动加载）：
+## - 持有当前选择的关卡定义（来自 game_config.json 的 levels 段）
+## - 在游戏场景进入前把关卡配置覆盖合并进 ConfigManager
+## - 统计里程进度，达到目标时发出 level_completed 信号
+## current 为空表示"自由驾驶"（无通关目标）
+
+signal progress_changed(text: String, ratio: float)
+signal level_completed
+
+var current: Dictionary = {}
+
+var _goal_meters: float = 0.0
+var _meters_per_unit: float = 1.0
+var _unit: String = ""
+var _completed := false
+
+func start_level(level: Dictionary) -> void:
+	current = level
+	_completed = false
+	_goal_meters = 0.0
+	if not current.is_empty():
+		_meters_per_unit = maxf(float(current.get("meters_per_unit", 1.0)), 0.001)
+		_goal_meters = float(current.get("goal_value", 0.0)) * _meters_per_unit
+		_unit = str(current.get("unit", ""))
+	DebugLogger.log_msg("选择关卡：%s" % (current.get("name", "自由驾驶") if not current.is_empty() else "自由驾驶"))
+
+## 把关卡配置覆盖合并进 ConfigManager（须在游戏场景子节点读取配置前调用）
+func apply_to(config_manager) -> void:
+	if current.is_empty():
+		return
+	var overrides: Dictionary = current.get("overrides", {})
+	if not overrides.is_empty():
+		config_manager.apply_overrides(overrides)
+
+func update_distance(meters: float) -> void:
+	if current.is_empty() or _goal_meters <= 0.0 or _completed:
+		return
+	var goal_value := float(current.get("goal_value", 0.0))
+	var ratio := clampf(meters / _goal_meters, 0.0, 1.0)
+	progress_changed.emit("%s：%s / %s %s（%.0f%%）" % [
+		str(current.get("name", "")), _fmt(meters / _meters_per_unit), _fmt(goal_value), _unit, ratio * 100.0], ratio)
+	if meters >= _goal_meters:
+		_completed = true
+		DebugLogger.log_msg("关卡通关：%s" % str(current.get("name", "")))
+		level_completed.emit()
+
+func is_completed() -> bool:
+	return _completed
+
+## 大数缩写：低于 1 万直接显示，否则以"万"为单位保留 1 位小数
+func _fmt(v: float) -> String:
+	if v < 10000.0:
+		return "%.0f" % v
+	return "%.1f万" % (v / 10000.0)

@@ -22,3 +22,18 @@ func _ready() -> void:
 func get_value(section: String, key: String, default: Variant = null) -> Variant:
 	var sec: Dictionary = _data.get(section, {})
 	return sec.get(key, default)
+
+## 读取顶层整段（如 levels 数组），不要求该段为字典
+func get_section(section: String, default: Variant = null) -> Variant:
+	return _data.get(section, default)
+
+## 合并关卡配置覆盖（按分组按键级覆盖，不影响未覆盖项）
+func apply_overrides(overrides: Dictionary) -> void:
+	for section: String in overrides:
+		var values: Dictionary = overrides[section]
+		if values.is_empty():
+			continue
+		var sec: Dictionary = _data.get(section, {})
+		for key: String in values:
+			sec[key] = values[key]
+		_data[section] = sec
