@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
+  <defs>
+    <linearGradient id="hatGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e8604c"/>
+      <stop offset="100%" stop-color="#c43e2e"/>
+    </linearGradient>
+    <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4bb8f0"/>
+      <stop offset="100%" stop-color="#2b7fc4"/>
+    </linearGradient>
+    <linearGradient id="skinGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffdfb8"/>
+      <stop offset="100%" stop-color="#f0bf90"/>
+    </linearGradient>
+  </defs>
+  <!-- 背包 -->
+  <rect x="14" y="52" width="20" height="34" rx="6" fill="#8b5a2b" stroke="#6b4423" stroke-width="2"/>
+  <rect x="18" y="58" width="12" height="10" rx="2" fill="#a06a35"/>
+  <!-- 身体 -->
+  <path d="M28 58 Q28 50 36 48 L60 48 Q68 50 68 58 L70 92 Q48 98 26 92 Z" fill="url(#bodyGrad)" stroke="#1f5f9e" stroke-width="2"/>
+  <!-- 腰带 -->
+  <rect x="28" y="80" width="40" height="8" fill="#5a3a1a"/>
+  <rect x="44" y="80" width="10" height="8" fill="#e8b84b" rx="2"/>
+  <!-- 腿 -->
+  <rect x="32" y="94" width="13" height="24" rx="4" fill="#3a4a8c" stroke="#2a3a6c" stroke-width="2"/>
+  <rect x="51" y="94" width="13" height="24" rx="4" fill="#3a4a8c" stroke="#2a3a6c" stroke-width="2"/>
+  <!-- 鞋子 -->
+  <ellipse cx="38" cy="120" rx="10" ry="6" fill="#5a3a1a"/>
+  <ellipse cx="58" cy="120" rx="10" ry="6" fill="#5a3a1a"/>
+  <!-- 头 -->
+  <circle cx="48" cy="36" r="22" fill="url(#skinGrad)" stroke="#d9a875" stroke-width="2"/>
+  <!-- 眼睛 -->
+  <ellipse cx="40" cy="34" rx="4" ry="5" fill="#2a2a3a"/>
+  <ellipse cx="56" cy="34" rx="4" ry="5" fill="#2a2a3a"/>
+  <circle cx="41" cy="32" r="1.5" fill="#fff"/>
+  <circle cx="57" cy="32" r="1.5" fill="#fff"/>
+  <!-- 嘴巴 -->
+  <path d="M43 45 Q48 50 53 45" stroke="#b85a5a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <!-- 帽子 -->
+  <path d="M22 22 Q22 8 48 8 Q74 8 74 22 L74 26 L22 26 Z" fill="url(#hatGrad)" stroke="#a03020" stroke-width="2"/>
+  <ellipse cx="48" cy="26" rx="32" ry="7" fill="#d8503c" stroke="#a03020" stroke-width="2"/>
+  <circle cx="48" cy="10" r="5" fill="#ffd23f"/>
+  <!-- 手臂 -->
+  <rect x="18" y="58" width="10" height="26" rx="4" fill="#3a9fd8" stroke="#1f5f9e" stroke-width="2"/>
+  <rect x="68" y="58" width="10" height="26" rx="4" fill="#3a9fd8" stroke="#1f5f9e" stroke-width="2"/>
+</svg>

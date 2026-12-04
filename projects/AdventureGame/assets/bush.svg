@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80">
+  <defs>
+    <linearGradient id="bushGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6abe5a"/>
+      <stop offset="100%" stop-color="#3a8c42"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="30" cy="52" rx="28" ry="26" fill="url(#bushGrad)"/>
+  <ellipse cx="62" cy="44" rx="30" ry="30" fill="url(#bushGrad)"/>
+  <ellipse cx="92" cy="52" rx="26" ry="24" fill="url(#bushGrad)"/>
+  <circle cx="24" cy="38" r="4" fill="#ff6b9d"/>
+  <circle cx="70" cy="30" r="4" fill="#ffd23f"/>
+  <circle cx="100" cy="42" r="4" fill="#ff6b9d"/>
+</svg>

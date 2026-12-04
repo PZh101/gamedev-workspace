@@ -1,0 +1,20 @@
+# Godot 生成的缓存
+**/.godot/
+
+# 导出产物
+/build/*
+!/build/.gitkeep
+
+# 本地引擎与下载的引擎压缩包（体积大，不入库）
+/engine/*
+!/engine/.gitkeep
+/downloads/*
+
+# 临时测试文件
+**/_temp/
+**/_*test.*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.log

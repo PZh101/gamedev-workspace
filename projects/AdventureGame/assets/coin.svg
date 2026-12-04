@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="coinGrad" cx="0.35" cy="0.3" r="0.7">
+      <stop offset="0%" stop-color="#fff8b0"/>
+      <stop offset="50%" stop-color="#ffd23f"/>
+      <stop offset="100%" stop-color="#d99a12"/>
+    </radialGradient>
+  </defs>
+  <!-- 外圈 -->
+  <circle cx="32" cy="32" r="28" fill="#c8880a" stroke="#a86a05" stroke-width="2"/>
+  <!-- 主面 -->
+  <circle cx="32" cy="32" r="24" fill="url(#coinGrad)"/>
+  <!-- 内圈 -->
+  <circle cx="32" cy="32" r="18" fill="none" stroke="#e8a820" stroke-width="2"/>
+  <!-- 星形图案 -->
+  <path d="M32 18 L36 28 L47 28 L38 35 L42 46 L32 39 L22 46 L26 35 L17 28 L28 28 Z" fill="#fff5a0" opacity="0.9"/>
+  <!-- 高光 -->
+  <ellipse cx="24" cy="22" rx="8" ry="5" fill="#fff" opacity="0.5" transform="rotate(-30 24 22)"/>
+</svg>

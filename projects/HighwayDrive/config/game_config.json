@@ -1,0 +1,59 @@
+{
+  "vehicle": {
+    "base_speed": 113.9,
+    "initial_speed": 0.0,
+    "accel_rate": 15.0,
+    "accel_taper": 0.85,
+    "wheelbase": 2.7,
+    "max_lateral_accel": 9.0,
+    "max_steer_angle": 0.5,
+    "steer_rate": 1.5,
+    "steer_return_rate": 2.5
+  },
+  "boundary": {
+    "wall_friction_decel": 30.0,
+    "crawl_accel": 4.0
+  },
+  "road": {
+    "width": 12.0,
+    "radius": 2000.0,
+    "curvature_amplitude": 0.005,
+    "sample_count": 400,
+    "marker_spacing": 9.0,
+    "tree_spacing": 25.0,
+    "ground_size": 4500.0
+  },
+  "road_sign": {
+    "spacing": 300.0,
+    "lateral_offset": 2.5,
+    "panel_width": 10.5,
+    "panel_height": 4.4,
+    "panel_center_height": 6.6,
+    "suffixes": ["乡", "镇", "县", "区", "市", "省", "直辖市", "地区"]
+  },
+  "cockpit": {
+    "scale": 0.8,
+    "driver_eye_position": [0.0, 0.32, 0.0],
+    "steering_position": [-0.42, -0.48, -0.60],
+    "instrument_position": [-0.42, -0.32, -0.76],
+    "instrument_size": [0.58, 0.32],
+    "instrument_tilt_deg": 18.0,
+    "speedometer_max": 450.0,
+    "speedometer_sweep_deg": 270.0
+  },
+  "camera": {
+    "resolution": [1920, 1080],
+    "far": 3000.0,
+    "mirror_viewport_size": [256, 144],
+    "mirror_fov": 75.0,
+    "mirror_near": 0.05,
+    "mirror_camera_local_position": [1.05, 0.05, -0.98],
+    "mirror_look_local_offset": [2.0, -0.5, 6.0],
+    "center_mirror_viewport_size": [320, 92],
+    "center_mirror_camera_local_position": [0.0, 0.52, -1.02],
+    "center_mirror_look_local_offset": [0.0, -0.06, 6.0]
+  },
+  "debug": {
+    "enabled": false
+  }
+}

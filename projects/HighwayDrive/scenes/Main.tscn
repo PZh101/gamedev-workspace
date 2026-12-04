@@ -1,0 +1,35 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/RoadSystem.gd" id="2_road"]
+[ext_resource type="Script" path="res://scripts/VehicleController.gd" id="3_vehicle"]
+[ext_resource type="Script" path="res://scripts/CockpitCamera.gd" id="4_cockpit"]
+[ext_resource type="Script" path="res://scripts/SpeedHUD.gd" id="5_hud"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="RoadSystem" type="Node3D" parent="."]
+script = ExtResource("2_road")
+
+[node name="Vehicle" type="Node3D" parent="."]
+script = ExtResource("3_vehicle")
+
+[node name="CockpitCamera" type="Camera3D" parent="Vehicle"]
+script = ExtResource("4_cockpit")
+position = Vector3(0, 0.25, 0)
+rotation = Vector3(-0.03, 0, 0)
+fov = 78.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("5_hud")
+
+[node name="SpeedLabel" type="Label" parent="HUD"]
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 260.0
+offset_bottom = 50.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+text = "速度: 0 km/h"

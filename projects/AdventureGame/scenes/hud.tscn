@@ -1,0 +1,25 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
+
+[node name="HUD" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1")
+
+[node name="CoinLabel" type="Label" parent="."]
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 250.0
+offset_bottom = 60.0
+text = "金币: 0"
+theme_override_font_sizes/font_size = 28
+theme_override_colors/font_color = Color(1, 0.9, 0.2, 1)
+
+[node name="HintLabel" type="Label" parent="."]
+offset_left = 24.0
+offset_top = 56.0
+offset_right = 400.0
+offset_bottom = 86.0
+text = "← → / A D 移动  空格跳跃  R 重开"
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 1, 1, 0.7)
