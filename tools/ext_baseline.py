@@ -12,6 +12,7 @@
 
 清单格式（`<md5>  <文件名>`，与 md5sum 同格式，注释行以 # 开头）：
 
+    # code_sha256 = <源码指纹>
     # ext_01_front34.png
     c8b74c84...  ext_01_front34.png
 
@@ -28,6 +29,7 @@ import argparse
 import hashlib
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 WORKSPACE = Path(__file__).resolve().parent.parent
@@ -132,21 +134,52 @@ def car_present(paths: list[str]) -> tuple[bool, str]:
     return True, "整车存在（最低车漆占比 %.1f%%，来自 %s）" % (ratio * 100, name)
 
 
-def read_manifest() -> dict[str, str]:
+def code_fingerprint() -> str:
+    """当前源码的指纹（**路径 + 内容**一起进哈希）。
+
+    为什么不能只哈希内容
+    ------------------
+    "新增一个组件文件但内容指纹不变"这种情况必须能被发现 ——
+    只哈希内容的话，新增文件不改变已有文件的内容，哈希不变 → 基线会被误认为仍然有效。
+    所以每一项都先更新相对路径，再更新文件字节；任何新增/删除/改名都会改变指纹。
+
+    与 tools/ab_exterior.py 的 guard_fingerprint() 同一套算法，
+    区别是这里覆盖**整个项目的 .gd**（基线关心的是"任何影响画面的源码变了没有"），
+    那边只覆盖守卫清单（那是 A/B 关心"画面是否被污染"）。
+
+    .godot / _shots / _temp 等生成物目录不计入 —— 它们不该影响画面。
+    """
+    h = hashlib.sha256()
+    skip_dirs = {".godot", "_shots", "_temp", ".git", "build"}
+    for f in sorted(PROJECT.rglob("*.gd")):
+        rel = f.relative_to(PROJECT)
+        if any(part in skip_dirs for part in rel.parts):
+            continue
+        h.update(str(rel).encode("utf-8"))
+        h.update(f.read_bytes())
+    return h.hexdigest()
+
+
+def read_manifest() -> tuple[dict[str, str], str]:
+    """读清单：返回 (截图 md5 表, 源码指纹)。"""
+    shots: dict[str, str] = {}
+    code = ""
     if not MANIFEST.exists():
-        return {}
-    out = {}
+        return shots, code
     for ln in MANIFEST.read_text(encoding="utf-8").splitlines():
         ln = ln.strip()
         if not ln or ln.startswith("#"):
             continue
+        if ln.startswith("code_sha256"):
+            code = ln.split("=", 1)[1].strip()
+            continue
         parts = ln.split()
         if len(parts) >= 2:
-            out[parts[-1].lstrip("*")] = parts[0]
-    return out
+            shots[parts[-1].lstrip("*")] = parts[0]
+    return shots, code
 
 
-def write_manifest(d: dict[str, str]) -> None:
+def write_manifest(d: dict[str, str], code: str) -> None:
     lines = [
         "# 车外环绕截图的字节级基线（md5）",
         "#",
@@ -156,6 +189,12 @@ def write_manifest(d: dict[str, str]) -> None:
         "#",
         "# 注意：本文件必须放在可入库的位置 —— 截图本体在 projects/HighwayDrive/_shots/",
         "#       里，而该目录被 .gitignore 忽略，一次 git clean -xfd 就会被清掉。",
+        "#",
+        "# code_sha256 是刷基线那一刻的源码指纹（路径 + 内容）。",
+        "# 它让基线能自证对应的是哪一份代码：源码变了而截图没变，说明这次改动",
+        "# 不影响车外画面；源码变了、截图也变了，基线就该刷新。",
+        "",
+        "code_sha256 = %s" % code,
         "",
     ]
     for name, digest in sorted(d.items()):
@@ -163,10 +202,35 @@ def write_manifest(d: dict[str, str]) -> None:
     MANIFEST.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def wait_code_settled(settle_seconds: int = 15) -> tuple[bool, str, str]:
+    """等源码静止：连续 settle_seconds 内指纹不变才算稳。
+
+    为什么需要等
+    ------------
+    刷基线时如果源码正在被改（队友在写新组件），这次刷出来的基线对应的是
+    一个"半成品状态"，几分钟后就会失效 —— 本项目实测出现过"3 分钟失效"。
+    等指纹稳定再刷，能把这种无效基线挡掉。
+
+    指纹含**路径 + 内容**，所以"新增一个组件文件"也会被认出来（见 code_fingerprint）。
+    """
+    first = code_fingerprint()
+    time.sleep(settle_seconds)
+    second = code_fingerprint()
+    if first != second:
+        return False, first, second
+    return True, second, second
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("action", choices=["refresh", "check", "show"])
     ap.add_argument("--fixed-fps", type=int, default=60)
+    ap.add_argument(
+        "--settle",
+        type=int,
+        default=15,
+        help="refresh 前等待源码静止的秒数（连续指纹不变才算稳）",
+    )
     args = ap.parse_args()
 
     if args.action == "show":
@@ -177,30 +241,50 @@ def main() -> int:
         return 0 if MANIFEST.exists() else 1
 
     godot = find_godot()
-    print("[RUN ] 车外截图（--fixed-fps %d）…" % args.fixed_fps)
-    run_exterior(godot, args.fixed_fps)
-    cur = collect()
-    if not cur:
-        print("[FAIL] 没有产出任何 %s*.png" % PREFIX)
-        return 1
 
     if args.action == "refresh":
+        # 先等源码静止 —— 否则刷出来的是"半成品状态"的基线，几分钟后就失效
+        print("[WAIT] 等源码静止（%d 秒）…" % args.settle)
+        settled, code, _ = wait_code_settled(args.settle)
+        if not settled:
+            print("[FAIL] 源码在这 %d 秒里还在变动，拒绝刷新基线" % args.settle)
+            print("       （半成品状态的基线几分钟后就会失效，等队友改完再刷）")
+            return 1
+        print("[OK  ] 源码已静止，指纹 %s" % code[:12])
+        print("[RUN ] 车外截图（--fixed-fps %d）…" % args.fixed_fps)
+        run_exterior(godot, args.fixed_fps)
+        # 跑完再取一次指纹：截图期间源码若被改，这次基线同样不可信
+        code_after = code_fingerprint()
+        if code_after != code:
+            print("[FAIL] 截图期间源码发生变化，拒绝刷新基线")
+            return 1
+        cur = collect()
+        if not cur:
+            print("[FAIL] 没有产出任何 %s*.png" % PREFIX)
+            return 1
         ok, detail = car_present(sorted(cur))
         if not ok:
             print("[FAIL] 整车存在性检查未通过：%s" % detail)
             print("       （拒绝把空场景写进基线）")
             return 1
         print("[OK  ] %s" % detail)
-        write_manifest(cur)
+        write_manifest(cur, code)
         print("[OK  ] 已写入基线：%s" % MANIFEST)
         for name, digest in sorted(cur.items()):
             print("       %s  %s" % (digest, name))
         return 0
 
     # check
-    base = read_manifest()
+    base, base_code = read_manifest()
     if not base:
         print("[FAIL] 基线清单为空或不存在：%s（先跑 refresh）" % MANIFEST)
+        return 1
+
+    print("[RUN ] 车外截图（--fixed-fps %d）…" % args.fixed_fps)
+    run_exterior(godot, args.fixed_fps)
+    cur = collect()
+    if not cur:
+        print("[FAIL] 没有产出任何 %s*.png" % PREFIX)
         return 1
 
     # 先确认整车真的在画面里 —— 否则 md5 一致只是"两个空场景一致"的假绿灯
@@ -210,6 +294,17 @@ def main() -> int:
         print("       （md5 判据只能证明画面一致，证明不了画面里有车）")
         return 1
     print("[OK  ] %s" % detail)
+
+    # 源码指纹对照：基线对应的是哪一份代码，一眼就能看出来
+    cur_code = code_fingerprint()
+    if base_code:
+        if cur_code == base_code:
+            print("[OK  ] 源码指纹一致（%s）：画面没变，代码也没变" % cur_code[:12])
+        else:
+            print("[WARN] 源码指纹已变：基线=%s 当前=%s" % (base_code[:12], cur_code[:12]))
+            print("       （代码动了。下面的截图若仍逐字节相同，说明这次改动不影响车外画面）")
+    else:
+        print("[WARN] 清单里没有源码指纹（code_sha256），无法判断基线对应哪一份代码")
 
     fails = []
     for name in sorted(set(base) | set(cur)):

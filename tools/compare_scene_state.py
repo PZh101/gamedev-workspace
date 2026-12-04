@@ -214,7 +214,7 @@ def compare_scope(a_map, b_map, want_vehicle, args, label):
             real_only_b.append(k)
 
     # 车辆子树里 pitch 抖动会传导到 global_transform，单独处理
-    if scope_is_vehicle:
+    if want_vehicle:
         content_diff = [(k, la, lb) for (k, la, lb) in content_diff
                         if not _only_veh_transform_diff(la, lb)]
 

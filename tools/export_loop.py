@@ -127,6 +127,29 @@ def precheck_compile() -> list[str]:
     return []
 
 
+def godot_processes_running() -> int:
+    """当前有多少个 Godot 进程在跑（用于检测与队友的并发冲突）。
+
+    背景（general-purpose-2 / gp-6 实测，已写进 README:262-265）：
+      `--editor --import` 会重建 .godot/ 导入缓存，与同时启动的游戏进程
+      抢同一个工程目录 → 验收**第一轮一张截图都产不出来**
+      （md5 直接报 No such file or directory），第二轮才正常。
+
+    我的编译预检本身就是一次 import 操作，所以如果此刻有队友正在跑
+    验收/导出，就可能互相踩到。检测到并发时本轮直接放弃重试，
+    而不是产出一个可能受干扰的快照。
+    """
+    try:
+        out = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq Godot_v4.2.2-stable_win64_console.exe"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+        text = out.stdout.decode("utf-8", "replace")
+    except Exception:
+        return 0
+    # tasklist 输出里每行以进程名开头的都是一条记录
+    return max(0, text.count("Godot_v4.2.2-stable_win64_console.exe") - 1)
+
+
 def check_log(text: str, label: str) -> list[str]:
     """挑出真正的错误行，剔除已知良性噪声（CSV 翻译表导入器）。"""
     hits = []
@@ -232,7 +255,43 @@ def shot_richness(path: str) -> int:
         return -1
 
 
-MIN_COLOR_COUNT = 500  # 正常截图实测最低 ~4500，留足余量
+MIN_COLOR_COUNT = 500  # 正常 auto_* 截图实测最低 4534，余量 9 倍
+
+# 车漆像素占比下限（只用于 ext_* 车外环绕图）。
+#
+# 两道闸的适用面**不能混用**（general-purpose-2 实测提醒）：
+#   · 第一人称 auto_*：车漆占比只有 0.6%（挡风玻璃视角本就看不到多少车漆）
+#     → 车漆阈值套上去会全部误判为"整车没生成"，只能用色数阈值
+#   · 车外环绕 ext_*：车漆占比 6.9% / 7.5% / 6.9% / 12.1% / 27.8%
+#     → 用 2% 下限有 3~13 倍余量，且能直接判定"车在不在画面里"
+# 阈值与算法与 tools/ext_baseline.py 的 car_present() 保持一致。
+MIN_PAINT_RATIO = 0.02
+
+
+def car_paint_ratio(path: str) -> float:
+    """车漆像素占比：判断"车在不在画面里"。
+
+    车漆特征：偏暗的红（R 明显高于 G/B，且整体不亮）。
+    与 tools/ext_baseline.py 的 car_present() 同算法同阈值。
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        return -1.0
+    try:
+        im = Image.open(path).convert("RGB")
+        px = im.load()
+        W, H = im.size
+        paint = total = 0
+        for y in range(0, H, 3):
+            for x in range(0, W, 3):
+                total += 1
+                r, g, b = px[x, y]
+                if 70 <= r <= 210 and g < 90 and b < 90 and r - g > 40:
+                    paint += 1
+        return paint / max(total, 1)
+    except Exception:
+        return -1.0
 
 
 def check_shots_nonempty(exe_dir: str, prefix: str) -> list[str]:
@@ -254,6 +313,44 @@ def check_shots_nonempty(exe_dir: str, prefix: str) -> list[str]:
             print("  !! %s" % b, flush=True)
     else:
         print("  [内容校验] 截图均非空（唯一色数 >= %d）" % MIN_COLOR_COUNT, flush=True)
+    return bad
+
+
+def check_car_present(exe_dir: str) -> list[str]:
+    """车外环绕图必须真的有车（车漆像素占比达标）。
+
+    色数阈值只能证明"画面有内容"，证明不了"画面里有车"——
+    世界为空但有天空/地形渐变时，色数也可能过线。
+    这道闸直接查车漆像素占比，专门兜住"车没生成但画面不空"的情况。
+    仅适用于 ext_*（车外视角），不适用于 auto_*（第一人称车漆占比仅 0.6%）。
+    """
+    d = os.path.join(exe_dir, "_shots")
+    bad = []
+    if not os.path.isdir(d):
+        return ["截图目录不存在"]
+    names = sorted(f for f in os.listdir(d)
+                   if f.lower().endswith(".png") and f.startswith("ext_"))
+    if not names:
+        return ["没有 ext_ 截图可检查"]
+    worst = None
+    for name in names:
+        ratio = car_paint_ratio(os.path.join(d, name))
+        if ratio < 0:
+            continue  # 没装 PIL，跳过
+        if worst is None or ratio < worst[1]:
+            worst = (name, ratio)
+    if worst is None:
+        return []
+    name, ratio = worst
+    if ratio < MIN_PAINT_RATIO:
+        bad.append("%s 的车漆像素仅 %.1f%%（下限 %.0f%%），整车多半没生成"
+                   % (name, ratio * 100, MIN_PAINT_RATIO * 100))
+    if bad:
+        for b in bad:
+            print("  !! %s" % b, flush=True)
+    else:
+        print("  [整车校验] 车漆像素占比 %.1f%%（下限 %.0f%%，来自 %s）"
+              % (ratio * 100, MIN_PAINT_RATIO * 100, name), flush=True)
     return bad
 
 
@@ -283,6 +380,10 @@ def verify_reproducible(exe_dir: str, prefix: str, label: str) -> tuple[bool, di
             return False, {}
         if check_shots_nonempty(exe_dir, prefix):
             print("  [%s] 第%d轮画面为空，判定失败" % (label, i), flush=True)
+            return False, {}
+        # 车外视角还要查"车在不在画面里"（色数管内容，车漆管车）
+        if check_car_present(exe_dir):
+            print("  [%s] 第%d轮整车未出现在画面中，判定失败" % (label, i), flush=True)
             return False, {}
         d = shot_digests(exe_dir, prefix)
         if not d:
