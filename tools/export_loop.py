@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 WS = r"D:/code/zhp/AI-Project/游戏开发/gamedev-workspace"
@@ -47,6 +48,59 @@ NOISE_RE = re.compile(
     r"Condition \"line\.size\(\) <= 1\" is true",
     re.I,
 )
+
+# 我自己 spawn 出来的 Godot 进程 PID（预检 / 导出 / 验收）。
+# 用于并发检测时排除"自己这一支"，只统计队友正在跑的 Godot。
+OWN_GODOT_PIDS: set[int] = set()
+
+# 本轮 export_loop 的私有沙箱目录（run 级唯一）。
+# 用列表而不是标量：万一将来一次运行里开多个沙箱，清理时不会漏。
+CURRENT_STAGE: list[str] = []
+
+# 检测到外部 Godot 进程时，最多连续推迟几轮就放行。
+# 不能无限等——队友可能长时间在跑验收，那样我永远产不出东西。
+# 放行后仍有"内容非空 / 整车存在 / 字节级可复现"三道闸兜底，
+# 真被干扰了会被拦下丢弃。
+MAX_CONCURRENT_WAIT = 3
+
+
+def _parent_map() -> dict[int, int]:
+    """进程 PID -> 父 PID 映射（用于排除自身祖先链）。"""
+    out: dict[int, int] = {}
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        kernel32 = ctypes.windll.kernel32
+
+        class PROCESSENTRY32(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD),
+                        ("cntUsage", wintypes.DWORD),
+                        ("th32ProcessID", wintypes.DWORD),
+                        ("th32DefaultHeapID", ctypes.POINTER(ctypes.c_ulong)),
+                        ("th32ModuleID", wintypes.DWORD),
+                        ("cntThreads", wintypes.DWORD),
+                        ("th32ParentProcessID", wintypes.DWORD),
+                        ("pcPriClassBase", ctypes.c_long),
+                        ("dwFlags", wintypes.DWORD),
+                        ("szExeFile", ctypes.c_char * 260)]
+
+        snap = kernel32.CreateToolhelp32Snapshot(0x2, 0)
+        pe = PROCESSENTRY32()
+        pe.dwSize = ctypes.sizeof(PROCESSENTRY32)
+        if kernel32.Process32First(snap, ctypes.byref(pe)):
+            while True:
+                out[int(pe.th32ProcessID)] = int(pe.th32ParentProcessID)
+                if not kernel32.Process32Next(snap, ctypes.byref(pe)):
+                    break
+        kernel32.CloseHandle(snap)
+    except Exception:
+        pass
+    return out
+
+
+PARENT_PID = _parent_map()
 
 
 def src_hash() -> tuple[str, int]:
@@ -93,8 +147,20 @@ def wait_stable(need: int = 3, interval: float = 20.0, max_wait: float = 1500.0)
 
 
 def run(cmd, timeout, cwd=None):
-    return subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, timeout=timeout)
+    """跑子进程并收集输出。若启动的是 Godot，记下 PID 供并发检测排除。"""
+    proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT)
+    if any("godot" in str(a).lower() for a in cmd):
+        OWN_GODOT_PIDS.add(proc.pid)
+    try:
+        out = proc.communicate(timeout=timeout)[0]
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out = proc.communicate()[0]
+    finally:
+        if proc.pid in OWN_GODOT_PIDS:
+            OWN_GODOT_PIDS.discard(proc.pid)
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, None)
 
 
 def precheck_compile() -> list[str]:
@@ -128,7 +194,7 @@ def precheck_compile() -> list[str]:
 
 
 def godot_processes_running() -> int:
-    """当前有多少个 Godot 进程在跑（用于检测与队友的并发冲突）。
+    """统计"外部"Godot 进程数（队友正在跑验收/导出的迹象）。
 
     背景（general-purpose-2 / gp-6 实测，已写进 README:262-265）：
       `--editor --import` 会重建 .godot/ 导入缓存，与同时启动的游戏进程
@@ -138,16 +204,43 @@ def godot_processes_running() -> int:
     我的编译预检本身就是一次 import 操作，所以如果此刻有队友正在跑
     验收/导出，就可能互相踩到。检测到并发时本轮直接放弃重试，
     而不是产出一个可能受干扰的快照。
+
+    实现要点：
+      · 不用 tasklist /FI 过滤——Git Bash 下 MSYS 会把 /FI 变成路径
+        （/FI → C:/.../FI）导致参数错误，改用 /NH /FO CSV 全量列出再筛；
+      · tasklist 显示的是**截断名**（..._console.exe 显示为 ..._win64），
+        所以按前缀匹配；
+      · 必须排除**我自己 spawn 的** Godot（预检/导出/验收），只统计外部的。
+        做法：run() 时记下自己启动的 PID，检测时排除这些 PID 及自身祖先。
     """
     try:
-        out = subprocess.run(
-            ["tasklist", "/FI", "IMAGENAME eq Godot_v4.2.2-stable_win64_console.exe"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+        out = subprocess.run(["tasklist", "/NH", "/FO", "CSV"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             timeout=30)
         text = out.stdout.decode("utf-8", "replace")
     except Exception:
         return 0
-    # tasklist 输出里每行以进程名开头的都是一条记录
-    return max(0, text.count("Godot_v4.2.2-stable_win64_console.exe") - 1)
+    pids = []
+    for line in text.splitlines():
+        parts = [p.strip('" ') for p in line.split('","')]
+        if len(parts) >= 2 and "godot_v4.2.2-stable_win64" in parts[0].lower():
+            try:
+                pids.append(int(parts[1]))
+            except ValueError:
+                pass
+    mine = set(OWN_GODOT_PIDS)
+    p = os.getpid()
+    for _ in range(12):
+        p = PARENT_PID.get(p, 0)
+        if not p:
+            break
+        mine.add(p)
+    # 一个 Godot 会同时起 console 版 + 普通版两个进程（普通版是 console 的子进程），
+    # 按父子关系去重：若某进程的父进程也在列表里，就不重复计数。
+    pidset = set(pids)
+    unique = [x for x in pids
+              if x not in mine and PARENT_PID.get(x, 0) not in pidset]
+    return len(unique)
 
 
 def check_log(text: str, label: str) -> list[str]:
@@ -161,6 +254,33 @@ def check_log(text: str, label: str) -> list[str]:
         for ln in hits[:10]:
             print("     " + ln.strip())
     return hits
+
+
+def publish_atomic(src: str, dst: str) -> None:
+    """把产物原子地发布到 build/。
+
+    先写同目录下的临时文件，再用 os.replace 换名 —— 换名在 Windows 上是
+    原子操作，读者要么看到旧文件、要么看到完整的新文件，**绝不会读到
+    写了一半的 exe**。
+
+    为什么需要：队友的 verify_cockpit.py --mode build 正在跑时，会把
+    build/HighwayDrive.exe 复制进它自己的私有沙箱。若我这边用
+    shutil.copy2 直接覆盖 exe，复制过程中目标文件是"半张"，对方复制到
+    的就是一个损坏的产物 → 报"导出产物崩溃退出"，而实际是我发的货坏了。
+    """
+    tmp = dst + ".publish_tmp"
+    shutil.copy2(src, tmp)
+    try:
+        os.replace(tmp, dst)
+    except OSError:
+        # Windows 上若目标正被别的进程打开（对方在读 build/ 里的产物），
+        # os.replace 会因缺少 DELETE 共享而失败；退回普通覆盖。
+        # 此时原子性退化为"可能被读到半张"，但不至于让整轮导出失败。
+        shutil.copy2(src, dst)
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
 
 
 def export_to(target_exe: str, target_pck: str) -> tuple[str, str, str]:
@@ -416,8 +536,14 @@ def check_known_baseline(exe_dir: str) -> tuple[bool, str]:
             if not line or line.startswith("#"):
                 continue
             parts = line.split()
-            if len(parts) >= 2:
-                expected[parts[1]] = parts[0]
+            if len(parts) < 2:
+                continue
+            md5, name = parts[0], parts[1]
+            # 只认合法的 md5（32 位十六进制）。清单里可能混有
+            # "= code_sha256" 这类元信息行，不能当成条目。
+            if not re.fullmatch(r"[0-9a-fA-F]{32}", md5):
+                continue
+            expected[name] = md5.lower()
     if not expected:
         return True, ""
     actual = shot_digests(exe_dir, "ext_")
@@ -437,14 +563,40 @@ def check_known_baseline(exe_dir: str) -> tuple[bool, str]:
     return True, "; ".join(diffs)
 
 
-def main() -> int:
+def _main_impl() -> int:
     os.makedirs(BUILD, exist_ok=True)
-    stage = os.path.join(os.environ.get("TEMP", "/tmp"), "hd_export_stage")
-    shutil.rmtree(stage, ignore_errors=True)
-    os.makedirs(stage, exist_ok=True)
+    # 私有沙箱：每次运行一个**唯一**目录。
+    # 早先用固定的 "%TEMP%/hd_export_stage"，两个 export_loop 实例并发时
+    # 会互相 rmtree 对方的 stage —— 根因和 gp-3 撞到的那条竞态同源：
+    # 共享可写目录。改成 mkdtemp 后，产物验证与任何并发验收彻底隔离。
+    stage = tempfile.mkdtemp(prefix="hd_export_stage_")
+    CURRENT_STAGE.append(stage)
+    print("[stage] 私有沙箱: %s" % stage, flush=True)
 
     for attempt in range(1, 9):
+        concur_hits = 0
         print("\n===== attempt %d =====" % attempt, flush=True)
+
+        # 并发检测：我的预检/导出都是 import 操作，会重建 .godot/ 导入缓存。
+        # 若此刻队友正在跑验收（同一个工程目录），会互相踩到，表现为
+        # "第一轮一张截图都产不出来"。与其产出一个受干扰的快照，不如等。
+        #
+        # 但不能无限等：队友可能长时间在跑验收。所以只做**软等待**——
+        # 连续几轮都有并发就放行（赌对方快跑完了 / 或对方也在等我的产物）。
+        n_godot = godot_processes_running()
+        if n_godot > 0:
+            concur_hits += 1
+            print("[wait] 检测到 %d 个外部 Godot 进程（可能是队友的验收/导出），"
+                  "为避免抢 .godot/ 导入缓存，等待 30s 重试（连续 %d/%d 次）"
+                  % (n_godot, concur_hits, MAX_CONCURRENT_WAIT), flush=True)
+            if concur_hits < MAX_CONCURRENT_WAIT:
+                time.sleep(30)
+                continue
+            print("[wait] 并发持续，放行本轮（内容/整车/可复现三道闸会兜住干扰）",
+                  flush=True)
+        else:
+            concur_hits = 0
+
         wait_stable()
         staged_exe = os.path.join(stage, "HighwayDrive.exe")
         staged_pck = os.path.join(stage, "HighwayDrive.pck")
@@ -499,8 +651,8 @@ def main() -> int:
         check_known_baseline(stage)
 
         # 发布
-        shutil.copy2(staged_exe, EXE)
-        shutil.copy2(staged_pck, PCK)
+        publish_atomic(staged_exe, EXE)
+        publish_atomic(staged_pck, PCK)
         final, _ = src_hash()
         if final != post:
             print("[retry] 发布期间源码变化，丢弃", flush=True)
@@ -514,6 +666,16 @@ def main() -> int:
 
     print("\n[FAIL] 多次尝试仍未获得稳定可验证的产物", flush=True)
     return 1
+
+
+def main() -> int:
+    """对外入口：真正的逻辑在 _main_impl，沙箱清理在这里统一做。"""
+    try:
+        return _main_impl()
+    finally:
+        for stage in CURRENT_STAGE:
+            shutil.rmtree(stage, ignore_errors=True)
+        CURRENT_STAGE.clear()
 
 
 if __name__ == "__main__":
