@@ -156,14 +156,21 @@ def find_veh_lines(lines):
 
 
 def _only_transform_diff(a_records, b_records) -> bool:
-    """差异是否只是 global_transform（pitch 抖动传导），而非真实内容变化。"""
+    """差异是否只是 global_transform / 车辆状态行（pitch 抖动传导），而非真实内容变化。
+
+    车辆子树里 pitch 一变，VEH 状态行与各部件的 XFORM 会同时变 —— 这两者由
+    「pitch 容差」这一条单独判定，不应再在「内容不同」里重复计一次。
+    """
     if len(a_records) != len(b_records):
         return False
-    a2 = sorted(tuple(l for l in rec if not l.strip().startswith("XFORM"))
-                for rec in a_records)
-    b2 = sorted(tuple(l for l in rec if not l.strip().startswith("XFORM"))
-                for rec in b_records)
-    return a2 == b2
+
+    def strip(rec):
+        return tuple(l for l in rec
+                     if not l.strip().startswith("XFORM")
+                     and not l.strip().startswith("VEH "))
+
+    return sorted(strip(rec) for rec in a_records) == \
+           sorted(strip(rec) for rec in b_records)
 
 
 def compare_scope(a_map, b_map, want_vehicle, args, label, a_raw=None, b_raw=None):
