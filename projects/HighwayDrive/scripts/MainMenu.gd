@@ -34,6 +34,10 @@ func _ready() -> void:
 	# 调试用截图工具：godot --path . -- --menu-shot 后自动截取各级页面并退出
 	if OS.get_cmdline_user_args().has("--menu-shot"):
 		_capture_debug_shots()
+	# 自动化验收入口：--auto-start [index] 从主菜单真实走一遍
+	# 「开始游戏 → 选择关卡 → 进入驾驶」，与真人点击同一条代码路径。
+	if _auto_start_index() >= 0:
+		_run_auto_start(_auto_start_index())
 
 # ---------------------------------------------------------------- 背景与页面
 
@@ -220,6 +224,52 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_level_selected(level: Dictionary) -> void:
 	LevelManager.start_level(level)
 	get_tree().change_scene_to_file(MAIN_SCENE)
+
+# ---------------------------------------------------------------- 自动化入口
+## 解析 --auto-start [index]：返回要选的关卡卡片序号；未指定时返回 -1。
+func _auto_start_index() -> int:
+	var args := OS.get_cmdline_user_args()
+	for i in range(args.size()):
+		var a := str(args[i])
+		if a == "--auto-start":
+			if i + 1 < args.size() and str(args[i + 1]).is_valid_int():
+				return int(args[i + 1])
+			return 0
+		if a.begins_with("--auto-start="):
+			var v := a.substr(12)
+			if v.is_valid_int():
+				return int(v)
+			return 0
+	return -1
+
+## 自动化验收：走完「开始游戏 → 关卡选择 → 选中关卡」这条真实玩家路径。
+## 刻意使用按钮自身的 pressed 信号，而不是直接调用内部方法，
+## 这样自动化跑的就是玩家会跑的那条代码路径。
+func _run_auto_start(card_index: int) -> void:
+	await get_tree().process_frame
+	# 留证：主菜单首页截图，供验收脚本确认确实从主菜单出发
+	await _save_auto_shot("auto_menu_home")
+	# 1) 点"开始游戏"进入关卡选择页
+	_start_btn.pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	# 留证：关卡选择页截图，供验收脚本确认确实经过了选图这一步
+	await _save_auto_shot("auto_menu_levels")
+	# 2) 在关卡选择页点第 N 张卡片
+	var levels_page := _pages[Page.LEVELS] as LevelsPage
+	if levels_page == null:
+		push_error("AutoStart: 找不到关卡选择页")
+		get_tree().quit(1)
+		return
+	levels_page.press_card(card_index)
+
+## 自动化流程留证截图
+func _save_auto_shot(shot_name: String) -> void:
+	var dir := ProjectSettings.globalize_path("res://_shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png("%s/%s.png" % [dir, shot_name])
 
 ## 调试截图：依次展示各页面并保存到 res://_shots/（仅 --menu-shot 参数时启用）
 func _capture_debug_shots() -> void:

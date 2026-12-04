@@ -69,3 +69,25 @@
 2. **每次变更输出格式：**
    - **变更摘要：** 简述本次新增/修改了什么、解决了什么问题。
    - **测试验证点：** 列出 2~3 步具体的操作验证方式及预期表现，方便开发者测试并做版本存档（Git Commit）。
+
+---
+
+## 5. 组件化约定（强制）
+
+适用于一切几何 / 渲染 / 生成类代码。样板：`projects/HighwayDrive` 的 `scripts/car/`（车身）、`scripts/cockpit/`（座舱）、`scripts/road/`（道路）、`scripts/terrain/`（地形）——四层同构：各有一个装配器（`CarBody` / `CockpitCamera` / `RoadSystem` / `TerrainSystem`）、一个基类、一份常量数据源、若干职责单一的部件。
+
+1. **行数红线：单文件超过约 300 行且职责混杂时，必须拆分，不允许继续堆叠。**
+   - 拆分方向：把"独立可见部件""独立状态机""独立数据源"各抽成一个文件；原文件退化为装配器 + 转发层，只留装配顺序与对外接口。
+   - 拆出带 `class_name` 的新脚本后，必须跑一次引擎导入（`--headless --editor --quit`）重建 `.godot/global_script_class_cache.cfg`，否则新全局类不被注册，运行时报 `Could not find type XXX in the current scope`。
+2. **新增几何 / 渲染组件必须同时满足：**
+   - **继承对应基类**：车身部件继承 `CarPart`，座舱配件继承 `CockpitPart`，道路部件继承 `RoadPart`；基类统一提供装配入口与建网格工具，子类只写"造什么"。
+   - **尺寸走数据源常量**：车身读 `CarDimensions`、座舱读 `CockpitDimensions`、道路读 `RoadConstants`、地形读 `TerrainConstants`；组件内部不得写死几何数值。
+   - **装配入口统一**：只能由 `CarBody.build()` / `CockpitPart.build(vehicle)` / `RoadPart.build(ctx)` 装配，不得在别处散落建节点的调用。
+   - **只在自己的节点下创建子网格**，不给父节点（尤其车辆根节点）`add_child`，规避 Godot `Parent node is busy setting up children`。
+   - **组件互不持有引用**：跨部件共享数据走各自的 Context / Constants，删一个组件不牵动其它组件。
+3. **改尺寸前先找数据源，禁止在构建函数里改数值。**
+   - 几何尺寸改该层的数据源常量文件；位置、倾角、配色、阈值等可调项改 `config/game_config.json`。
+   - `ConfigManager` 优先级高于代码默认值：只改代码常量而不改 config，改动不会生效。
+4. **随机必须走可复现的派生流。**
+   - 生成类内容用固定 seed 派生的独立随机流（如 `RoadRandom.make_rng(stream)`，按流号错开），新增一类生成物不得挪动其它类别的随机序列。
+   - 打乱顺序用自带的 `shuffle_with_rng`，不用 `Array.shuffle()`——Godot 4 的无参版走全局 RNG，会丢掉可复现性。

@@ -5,6 +5,9 @@ signal distance_changed(distance: float)
 signal state_changed(state: int)
 signal steer_changed(steer_angle: float)
 signal parking_changed(active: bool)
+## 纵向加速度（m/s²）：正为加速、负为减速。逻辑层只输出物理量，
+## 平滑、阈值判断与视觉表现全部交给驾驶舱层，保证逻辑与表现解耦。
+signal acceleration_changed(accel: float)
 
 enum State { NORMAL, BOUNDARY_HIT }
 
@@ -20,6 +23,8 @@ var _distance: float = 0.0
 var _yaw: float = 0.0
 var _steer_angle: float = 0.0
 var _parking := false
+var _prev_speed: float = 0.0
+var _accel: float = 0.0
 
 var _base_speed: float = 30.0
 var _initial_speed: float = 0.0
@@ -72,6 +77,8 @@ func _load_tuning() -> void:
 func initialize(road: Node3D) -> void:
 	_road = road
 	_speed = _initial_speed
+	_prev_speed = _initial_speed
+	_accel = 0.0
 	_steer_angle = 0.0
 	_pitch = 0.0
 	_yaw = _road.get_start_yaw()
@@ -88,8 +95,18 @@ func _physics_process(delta: float) -> void:
 	_update_speed(delta)
 	_move(delta, road_info)
 	_resolve_boundary(delta, road_info)
+	_update_acceleration(delta)
 	speed_changed.emit(_speed)
 	distance_changed.emit(_distance)
+
+## 纵向加速度：用本物理帧速度差求得（含油门、刹车、坡度、撞护栏的全部影响），
+## 让驾驶舱的 AR 提示能真实反映"正在加速/正在减速"，而不是只看按键状态。
+func _update_acceleration(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	_accel = (_speed - _prev_speed) / delta
+	_prev_speed = _speed
+	acceleration_changed.emit(_accel)
 
 func _handle_parking_input() -> void:
 	# 驻车制动：拉起后强减速至停止并完全锁死（油门失效）；再次按下释放

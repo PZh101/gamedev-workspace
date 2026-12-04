@@ -27,6 +27,7 @@ func _ready() -> void:
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
 	_vehicle.parking_changed.connect(_hud.on_parking_changed)
 	_vehicle.speed_changed.connect(_cockpit.set_speed_reading)
+	_vehicle.acceleration_changed.connect(_cockpit.set_accel_reading)
 	_vehicle.distance_changed.connect(_cockpit.set_odometer_reading)
 	_vehicle.distance_changed.connect(LevelManager.update_distance)
 	_vehicle.steer_changed.connect(_cockpit.set_steer_visual)
@@ -37,6 +38,103 @@ func _ready() -> void:
 	_build_scenery_label()
 	_vehicle.distance_changed.connect(_on_scenery_distance)
 	_on_scenery_distance(0.0)
+	# 调试用截图工具：-- --ar-shot 自动踩油门/刹车，分别截取加速态与减速态后退出
+	if OS.get_cmdline_user_args().has("--ar-shot"):
+		_capture_ar_shots()
+	# 自动化验收：-- --auto-drive 按脚本跑一整圈操作并逐步截图，供脚本比对
+	if OS.get_cmdline_user_args().has("--auto-drive"):
+		_run_auto_drive()
+	# 车身外观检查：-- --exterior-shot 从车外环绕拍若干张，用于验证"整台车"的完整性
+	if OS.get_cmdline_user_args().has("--exterior-shot"):
+		_capture_exterior_shots()
+
+## 调试截图：验证驾驶舱 AR 抬头提示的三种状态（仅 --ar-shot 参数时启用）
+func _capture_ar_shots() -> void:
+	await get_tree().create_timer(0.6).timeout
+	# 轻踩油门：刻度应只点亮两三格
+	Input.action_press("throttle", 0.30)
+	await get_tree().create_timer(0.8).timeout
+	await _save_shot("ar_accel_light")
+	# 地板油：刻度应接近满格
+	Input.action_press("throttle", 1.0)
+	await get_tree().create_timer(0.9).timeout
+	await _save_shot("ar_accel_full")
+	Input.action_release("throttle")
+	# 刹车：切换为减速提示
+	Input.action_press("brake", 1.0)
+	await get_tree().create_timer(0.45).timeout
+	await _save_shot("ar_decel")
+	Input.action_release("brake")
+	await get_tree().process_frame
+	get_tree().quit()
+
+## 自动化驾驶脚本：依次执行 起步 / 巡航 / 转向 / 刹车 / 驻车，每步截图后退出。
+## 供 tools/verify_cockpit.py 无人值守地检查渲染与交互是否正常。
+func _run_auto_drive() -> void:
+	await get_tree().create_timer(0.6).timeout
+	# 起步：全油门
+	Input.action_press("throttle", 1.0)
+	await get_tree().create_timer(2.0).timeout
+	await _save_shot("auto_01_accel")
+	# 巡航：松油门滑行
+	Input.action_release("throttle")
+	await get_tree().create_timer(1.0).timeout
+	await _save_shot("auto_02_cruise")
+	# 转向：方向盘应同步转动
+	Input.action_press("steer_right")
+	await get_tree().create_timer(0.7).timeout
+	await _save_shot("auto_03_steer")
+	Input.action_release("steer_right")
+	# 刹车
+	Input.action_press("brake", 1.0)
+	await get_tree().create_timer(0.5).timeout
+	await _save_shot("auto_04_brake")
+	Input.action_release("brake")
+	# 驻车制动
+	Input.action_press("parking_brake")
+	await get_tree().create_timer(0.9).timeout
+	await _save_shot("auto_05_parking")
+	Input.action_release("parking_brake")
+	await get_tree().process_frame
+	get_tree().quit()
+
+func _save_shot(shot_name: String) -> void:
+	var dir := ProjectSettings.globalize_path("res://_shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png("%s/%s.png" % [dir, shot_name])
+
+## 车身外观检查：从车外环绕拍若干张（正面 3/4、侧面、后面 3/4、俯视），
+## 用来验证"先造一台完整汽车"这件事是否真的成立——有没有断口、悬空、拼装感。
+func _capture_exterior_shots() -> void:
+	await get_tree().create_timer(0.8).timeout
+	var cam := Camera3D.new()
+	cam.name = "ExteriorInspectCam"
+	cam.fov = 42.0
+	cam.near = 0.05
+	cam.far = 3000.0
+	cam.cull_mask = 0x1 | 0x2 | 0x4
+	add_child(cam)
+	cam.make_current()
+
+	var origin := _vehicle.global_position
+	var shots := {
+		"ext_01_front34": Vector3(4.2, 1.8, -5.2),
+		"ext_02_side": Vector3(6.4, 1.0, 0.2),
+		"ext_03_rear34": Vector3(-4.0, 1.9, 5.0),
+		"ext_04_top": Vector3(0.4, 6.2, -0.4),
+		"ext_05_cabin": Vector3(-2.2, 1.3, -2.6),
+	}
+	for shot_name: String in shots:
+		var off: Vector3 = shots[shot_name]
+		cam.global_position = origin + off
+		cam.look_at(origin + Vector3(0.0, -0.05, -0.15), Vector3.UP)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _save_shot(shot_name)
+	await get_tree().process_frame
+	get_tree().quit()
 
 ## 全屏载入进度页：世界分帧生成期间每帧都会刷新（进度条 + 百分比），
 ## 完成后整体移除，玩家从"黑屏卡住"变成看到明确的生成进度。

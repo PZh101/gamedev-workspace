@@ -8,6 +8,7 @@ signal back_requested
 const CARD_SIZE := Vector2(700.0, 104.0)
 
 var _first_card: Button
+var _cards: Array[Button] = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -18,6 +19,7 @@ func _ready() -> void:
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE  # 布局容器不拦截鼠标，避免遮挡左上角的返回按钮
 	add_child(center)
 
 	var vbox := VBoxContainer.new()
@@ -47,6 +49,14 @@ func _ready() -> void:
 		cards.append(_make_level_card(vbox, level))
 	cards.append(_make_level_card(vbox, {}))
 	_first_card = cards[0]
+	_cards = cards
+
+## 供自动化验收脚本调用：以与玩家点击完全相同的路径触发第 index 张关卡卡片
+## （走按钮自身的 pressed 信号，因此与真人点击是同一条代码路径）
+func press_card(index: int) -> void:
+	if index < 0 or index >= _cards.size():
+		return
+	_cards[index].pressed.emit()
 
 func focus_first() -> void:
 	if _first_card != null:

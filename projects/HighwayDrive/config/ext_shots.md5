@@ -1,0 +1,14 @@
+# 车外环绕截图的字节级基线（md5）
+#
+# 用法：python tools/ext_baseline.py check
+# 前提：固定帧步长（--fixed-fps 60）下同一份代码连跑两次截图逐字节一致，
+#       所以这里的 md5 可以直接当判据；不匹配即说明画面变了。
+#
+# 注意：本文件必须放在可入库的位置 —— 截图本体在 projects/HighwayDrive/_shots/
+#       里，而该目录被 .gitignore 忽略，一次 git clean -xfd 就会被清掉。
+
+a25989790af441e38431a137ad2cc8bb  ext_01_front34.png
+c6e541ca28d0ed9ac519571a58766057  ext_02_side.png
+9a7b89ae045a54e7b0f7b64e9de6150c  ext_03_rear34.png
+cdd650be528722047a5bcd26418fb5de  ext_04_top.png
+66d23d7abc7fce71a881102524801894  ext_05_cabin.png

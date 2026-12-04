@@ -17,6 +17,7 @@ func _ready() -> void:
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE  # 布局容器不拦截鼠标，避免遮挡左上角的返回按钮
 	add_child(center)
 
 	var panel := PanelContainer.new()

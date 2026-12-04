@@ -14,6 +14,33 @@
 **/_temp/
 **/_*test.*
 
+# 自动验收产生的截图（本地验证用，不入库）
+projects/HighwayDrive/_shots/
+
+# 一次性诊断探针（临时脚本 / .tscn / 截图，用完即删，不入库）
+projects/HighwayDrive/_probe_*
+
+# 临时导出产物目录（一次性验证用，含 exe/pck，不入库）
+/_csvtest/
+
+# WorkBuddy 本地记忆与工作区数据（不入库）
+.workbuddy/
+
+# 字体：只入库实际引用的常规体与许可文件。
+# SarasaMonoSC 全套 10 个字重约 140MB，而项目只用 Regular
+# （project.godot 的 theme/custom_font 与 AppFont.gd 均指向它），
+# 其余字重保留在本地即可，需要时把对应 .ttf 从 .gitignore 里移除再提交。
+projects/HighwayDrive/fonts/SarasaMonoSC/*Italic*.ttf
+projects/HighwayDrive/fonts/SarasaMonoSC/*Italic*.ttf.import
+projects/HighwayDrive/fonts/SarasaMonoSC/*Bold.ttf
+projects/HighwayDrive/fonts/SarasaMonoSC/*Bold.ttf.import
+projects/HighwayDrive/fonts/SarasaMonoSC/*Light*.ttf
+projects/HighwayDrive/fonts/SarasaMonoSC/*Light*.ttf.import
+projects/HighwayDrive/fonts/SarasaMonoSC/*SemiBold*.ttf
+projects/HighwayDrive/fonts/SarasaMonoSC/*SemiBold*.ttf.import
+projects/HighwayDrive/fonts/SarasaMonoSC/*ExtraLight*.ttf
+projects/HighwayDrive/fonts/SarasaMonoSC/*ExtraLight*.ttf.import
+
 # 系统文件
 .DS_Store
 Thumbs.db

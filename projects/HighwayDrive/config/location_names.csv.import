@@ -1,0 +1,13 @@
+[remap]
+
+importer="keep"
+type="File"
+
+[deps]
+
+files=["res://config/location_names.csv"]
+
+source_file="res://config/location_names.csv"
+
+[params]
+

@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""场景树确定性回归检查 —— 一条命令跑完「快照 N 次 + 两两比对」。
+
+用法：
+    python tools/check_scene_determinism.py                # 跑 2 次并比对
+    python tools/check_scene_determinism.py --runs 3        # 跑 3 次，全部两两比对
+    python tools/check_scene_determinism.py --level 1       # 用第 1 个关卡
+    python tools/check_scene_determinism.py --out-dir <目录>  # 指定快照输出目录
+    python tools/check_scene_determinism.py --project <路径>  # 指定项目目录
+
+它做什么
+--------
+1. 把项目复制到临时目录（**绝不在仓库里原地跑** —— 并发编辑会污染结果，
+   这正是「19.01 平均像素差」那个假结论的成因）；
+2. 在副本上跑 N 次 dump_scene_state.gd，每次出一份场景树状态快照；
+3. 用 compare_scene_state.py 两两比对：
+   · 非车辆子树（世界/道路/地形/景观/材质/网格）要求逐字节一致；
+   · 车辆子树的 pitch 用容差判定（容差是给「车辆行为真实漂移」留的闸；
+     快照时机确定 → 同一份代码两次运行 Δpitch 实测为 0）；
+   · 整车没生成时直接 FAIL，不给「两次完全一致」的假绿灯。
+
+为什么不用像素比对
+------------------
+「两次运行截图像素一致」在**不固定帧步长**时不是可用的回归判据：
+  · VehicleController._move() 的 pitch 指数平滑器按物理帧数积分，
+    而 Main._capture_exterior_shots() 用墙钟 create_timer(0.8) 等待，
+    已执行物理帧数每次运行都不同 → 车体微转 ~4e-7 rad → 车身各部件
+    位移 ~0.4 微米 → 被 MSAA(4x) 放大成上百个边缘差异像素。
+  · AA 采样顺序跨机器 / 驱动 / 引擎版本不保证一致。
+  · 差一个像素级差异说明不了「重构是否改变了行为」，
+    而结构化快照能精确指出「哪个节点的什么属性变了」。
+
+两路判据互补，不冲突
+--------------------
+  · 像素判据**固定帧步长后是成立的**：verify_cockpit.py --fixed-fps 60 下
+    物理积分完全确定，两次截图逐字节一致（md5 相同），判据可要求 0.00；
+  · 但像素答不出「**具体是哪个节点**变了」，结构化快照能精确点名。
+    所以重构类改动以本工具为主判据，画面层面的逐字节一致性由像素判据负责。
+
+退出码：0 = 通过；1 = 不通过；2 = 用法错误 / 环境缺失。
+"""
+
+import argparse
+import itertools
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+WORKSPACE = Path(__file__).resolve().parent.parent
+DEFAULT_PROJECT = WORKSPACE / "projects" / "HighwayDrive"
+ENGINE_DIR = WORKSPACE / "engine" / "godot-4.2.2-stable"
+
+# Godot 的 --script 只认 res:// 路径或绝对路径；
+# 这里把 dump 脚本复制进项目副本根目录，用绝对路径调用。
+DUMP_SCRIPT = WORKSPACE / "tools" / "dump_scene_state.gd"
+COMPARE_SCRIPT = WORKSPACE / "tools" / "compare_scene_state.py"
+
+
+def find_godot() -> Path:
+    for name in ("Godot_v4.2.2-stable_win64_console.exe", "Godot_v4.2.2-stable_win64.exe"):
+        p = ENGINE_DIR / name
+        if p.exists():
+            return p
+    hits = sorted(ENGINE_DIR.glob("Godot_*_win64_console.exe"))
+    if hits:
+        return hits[0]
+    print(f"[FAIL] 找不到 Godot 可执行文件（{ENGINE_DIR}）")
+    sys.exit(2)
+
+
+def run_once(godot: Path, proj: Path, dump_script: Path, out_path: Path,
+             level: int) -> int:
+    """在项目副本上跑一次快照。返回进程退出码。"""
+    cmd = [
+        str(godot),
+        "--path", str(proj),
+        "--headless",
+        "--script", str(dump_script),
+        "--", "--level", str(level), "--out", str(out_path),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    err = (proc.stderr or "") + (proc.stdout or "")
+    parse_errors = err.count("Parse Error")
+    if parse_errors:
+        print(f"[FAIL] 本次运行出现 {parse_errors} 条 Parse Error —— "
+              f"场景可能没生成完整，结果不可信。")
+        for line in err.splitlines():
+            if "Parse Error" in line or "Compile Error" in line:
+                print("   " + line.strip()[:180])
+        print("   （对照：这类中间态曾让两次截图「完全一致」，差异像素飙到 379907）")
+    return proc.returncode
+
+
+def compare(a: Path, b: Path, pitch_tol: float) -> bool:
+    cmd = [sys.executable, str(COMPARE_SCRIPT), str(a), str(b),
+           "--pitch-tol", str(pitch_tol)]
+    proc = subprocess.run(cmd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    out = (proc.stdout or "") + (proc.stderr or "")
+    print(out.rstrip())
+    return proc.returncode == 0
+
+
+def snapshot(godot: Path, project: Path, tmp_root: Path, tag: str,
+             level: int) -> Path:
+    """把项目复制到临时目录、跑一次快照，返回快照路径。"""
+    proj = tmp_root / ("proj_" + tag)
+    out_dir = tmp_root / ("dumps_" + tag)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(project, proj, ignore=shutil.ignore_patterns(".godot"))
+    # .godot 里存着 global_script_class_cache.cfg，缺了会报
+    # "Could not find type XXX in the current scope"。所以要带上。
+    cache = project / ".godot" / "global_script_class_cache.cfg"
+    if cache.exists():
+        (proj / ".godot").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(cache, proj / ".godot" / "global_script_class_cache.cfg")
+
+    dump_script = proj / "_dump_scene_state.gd"
+    shutil.copy2(DUMP_SCRIPT, dump_script)
+
+    out = out_dir / "dump.txt"
+    print("--- 快照 %s（%s）---" % (tag, project))
+    rc = run_once(godot, proj, dump_script, out, level)
+    if rc != 0 or not out.exists():
+        print("[FAIL] %s 快照失败（退出码 %d）" % (tag, rc))
+        sys.exit(1)
+    print("快照: %s" % out)
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description="场景树确定性回归检查（结构化快照，非像素比对）")
+    ap.add_argument("--runs", type=int, default=2, help="跑几次快照（默认 2，最少 2）")
+    ap.add_argument("--level", type=int, default=0, help="用第几个关卡（默认 0）")
+    ap.add_argument("--project", type=Path, default=DEFAULT_PROJECT, help="项目目录")
+    ap.add_argument("--baseline", type=Path, default=None,
+                    help="基线项目目录（OLD 版本）。给了就做「OLD vs NEW」跨版本比对，"
+                         "而不是同一项目跑两次")
+    ap.add_argument("--out-dir", type=Path, default=None, help="快照输出目录")
+    ap.add_argument("--pitch-tol", type=float, default=1e-6, help="pitch 容差（弧度）")
+    ap.add_argument("--keep", action="store_true", help="保留临时副本与快照")
+    args = ap.parse_args()
+
+    if args.runs < 2 and args.baseline is None:
+        print("[FAIL] --runs 至少为 2（单次快照无法比对），或用 --baseline 做跨版本比对")
+        return 2
+    if not args.project.exists():
+        print(f"[FAIL] 项目目录不存在: {args.project}")
+        return 2
+    if args.baseline is not None and not args.baseline.exists():
+        print(f"[FAIL] 基线目录不存在: {args.baseline}")
+        return 2
+    if not DUMP_SCRIPT.exists():
+        print(f"[FAIL] 找不到 dump 脚本: {DUMP_SCRIPT}")
+        return 2
+
+    godot = find_godot()
+    tmp_root = Path(tempfile.mkdtemp(prefix="hd_scene_state_"))
+
+    print("=== 场景树确定性回归检查 ===")
+    print("引擎: %s" % godot.name)
+    print("临时目录: %s" % tmp_root)
+    print()
+
+    try:
+        if args.baseline is not None:
+            # 跨版本比对：OLD 一次 vs NEW 一次。
+            # 这才是「重构有没有改变行为」的正确问法。
+            old_snap = snapshot(godot, args.baseline, tmp_root, "OLD", args.level)
+            new_snap = snapshot(godot, args.project, tmp_root, "NEW", args.level)
+            print()
+            print("=== 比对 OLD vs NEW（跨版本）===")
+            ok = compare(old_snap, new_snap, args.pitch_tol)
+            print()
+            print("=== 总判定: %s ===" % ("PASS" if ok else "FAIL"))
+            if not ok:
+                print("提示：非车辆子树的差异说明重构确实改变了世界生成，")
+                print("      必须逐条解释；这比像素比对精确得多 —— 它直接指出哪个节点变了。")
+            return 0 if ok else 1
+
+        # 同项目跑 N 次，两两比对。
+        snaps = []
+        for i in range(1, args.runs + 1):
+            print("--- 运行 %d/%d ---" % (i, args.runs))
+            s = snapshot(godot, args.project, tmp_root, "run%d" % i, args.level)
+            snaps.append(s)
+
+        print()
+        all_ok = True
+        for a, b in itertools.combinations(snaps, 2):
+            print("=== 比对 %s vs %s ===" % (a.name, b.name))
+            if not compare(a, b, args.pitch_tol):
+                all_ok = False
+            print()
+
+        print("=== 总判定: %s ===" % ("PASS" if all_ok else "FAIL"))
+        if not all_ok:
+            print("提示：若差异集中在「非车辆子树」，说明重构确实改变了世界生成；")
+            print("      若只出现在「车辆子树」，那是已知的 pitch 抖动噪声，")
+            print("      用 --verbose 看明细确认是否只是 global_transform 的传导。")
+        return 0 if all_ok else 1
+    finally:
+        if args.keep or args.out_dir:
+            print("（已保留临时目录: %s）" % tmp_root)
+        else:
+            shutil.rmtree(tmp_root, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
