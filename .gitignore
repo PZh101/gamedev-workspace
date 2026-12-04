@@ -23,6 +23,15 @@ projects/HighwayDrive/_probe_*
 # 临时导出产物目录（一次性验证用，含 exe/pck，不入库）
 /_csvtest/
 
+# A/B 对比工具的临时缓存（重构前源码副本 / 当前源码备份，不入库）
+/_tmp_old_road*.gd
+/_ab_new_road.gd
+/_ab_exterior/
+
+# A/B 对比用的一次性产物（仓库根的临时脚本与截图目录，用完即删，不入库）
+/_ab_*/
+/_tmp_old_road_*.gd
+
 # WorkBuddy 本地记忆与工作区数据（不入库）
 .workbuddy/
 
