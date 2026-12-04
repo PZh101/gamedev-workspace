@@ -21,7 +21,14 @@ func _ready() -> void:
 	LevelManager.start_level({})
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
 
+var _dbg_frames := 0
+
 func _process(delta: float) -> void:
+	_dbg_frames += 1
+	if _dbg_frames % 60 == 0:
+		var s := get_tree().current_scene
+		print("[Bench] frame=%d phase=%d scene=%s elapsed=%.2f" % [
+			_dbg_frames, _phase, (s.name if s != null else "null"), _elapsed])
 	var d := delta * 1000.0
 	if d > _max_delta:
 		_max_delta = d

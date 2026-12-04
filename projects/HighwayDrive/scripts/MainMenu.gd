@@ -1,150 +1,240 @@
 extends Control
-## 主菜单：关卡选择（关卡定义来自 config/game_config.json 的 levels 段）。
-## 选中关卡后写入 LevelManager，再切换到 Main 场景。
+## 主菜单控制器：页面状态机（首页 / 关卡选择 / 帮助 / 设置）与退出确认弹窗。
+## 样式统一来自 MenuUI，背景为动态夜景公路 shader（MenuBackground）。
+## Esc 键作为"返回上一级"的全局导航：弹窗 > 二级页 > 首页触发退出确认。
+
+enum Page { HOME, LEVELS, HELP, SETTINGS }
 
 const MAIN_SCENE := "res://scenes/Main.tscn"
+const VERSION_TEXT := "公路驾驶 v0.2"
+const HINT_TEXT := "↑ ↓ 选择　Enter 确认　Esc 返回"
 
-var _help_layer: CanvasLayer
+var _pages := {}
+var _current_page: Control
+var _start_btn: Button
+var _quit_overlay: Control
 
 func _ready() -> void:
-	_build_ui()
+	MenuUI.apply_theme(self)
+	_add_background()
+	_build_home_page()
+	var levels_page := _attach_page(LevelsPage.new())
+	var help_page := _attach_page(HelpPage.new())
+	var settings_page := _attach_page(SettingsPage.new())
+	_pages[Page.HOME] = _home_root
+	_pages[Page.LEVELS] = levels_page
+	_pages[Page.HELP] = help_page
+	_pages[Page.SETTINGS] = settings_page
+	levels_page.level_selected.connect(_on_level_selected)
+	levels_page.back_requested.connect(_go_home)
+	help_page.back_requested.connect(_go_home)
+	settings_page.back_requested.connect(_go_home)
+	_show_page(Page.HOME, true)
 
-func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.color = Color(0.09, 0.14, 0.21)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 调试用截图工具：godot --path . -- --menu-shot 后自动截取各级页面并退出
+	if OS.get_cmdline_user_args().has("--menu-shot"):
+		_capture_debug_shots()
+
+# ---------------------------------------------------------------- 背景与页面
+
+var _home_root: Control
+
+func _add_background() -> void:
+	var bg := MenuBackground.new()
+	bg.name = "MenuBackground"
 	add_child(bg)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+func _attach_page(page: Control) -> Control:
+	page.visible = false
+	add_child(page)
+	return page
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 18)
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	center.add_child(vbox)
+func _show_page(page: int, animate := true) -> void:
+	for key: int in _pages:
+		_pages[key].visible = key == page
+	_current_page = _pages[page]
+	if animate:
+		MenuUI.fade_in(_current_page)
+	if page == Page.HOME and _start_btn != null:
+		_start_btn.grab_focus()
+	elif _current_page.has_method("focus_first"):
+		_current_page.call("focus_first")
 
-	var title := Label.new()
+func _go_home() -> void:
+	_show_page(Page.HOME)
+
+# ---------------------------------------------------------------- 首页
+
+func _build_home_page() -> void:
+	_home_root = Control.new()
+	_home_root.name = "HomePage"
+	_home_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_home_root)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	content.anchor_left = 0.10
+	content.anchor_right = 0.48
+	content.anchor_top = 0.15
+	content.anchor_bottom = 0.94
+	_home_root.add_child(content)
+
+	var title := MenuUI.style_label(Label.new(), 84)
 	title.text = "公路驾驶"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 72)
-	title.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
-	vbox.add_child(title)
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	title.add_theme_constant_override("shadow_offset_x", 0)
+	title.add_theme_constant_override("shadow_offset_y", 4)
+	content.add_child(title)
 
-	var subtitle := Label.new()
-	subtitle.text = "—— 选择关卡 ——"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 26)
-	subtitle.add_theme_color_override("font_color", Color(0.72, 0.78, 0.85))
-	vbox.add_child(subtitle)
+	var subtitle := MenuUI.style_label(Label.new(), 22, MenuUI.COL_ACCENT_DIM)
+	subtitle.text = "HIGHWAY DRIVE"
+	content.add_child(subtitle)
 
-	var levels: Array = ConfigManager.get_section("levels", [])
-	if levels.is_empty():
-		push_warning("MainMenu: 配置中未找到 levels 段，仅提供自由驾驶")
-	for level: Dictionary in levels:
-		var goal_value := float(level.get("goal_value", 0.0))
-		var btn := Button.new()
-		btn.text = "%s\n%s（目标 %s%s）" % [
-			str(level.get("name", "未命名")),
-			str(level.get("desc", "")),
-			_fmt_goal(goal_value), str(level.get("unit", "")),
-		]
-		btn.custom_minimum_size = Vector2(520.0, 88.0)
-		btn.add_theme_font_size_override("font_size", 26)
-		btn.pressed.connect(_on_level_selected.bind(level))
-		vbox.add_child(btn)
+	var tagline := MenuUI.style_label(Label.new(), 19, MenuUI.COL_TEXT_DIM)
+	tagline.text = "第一视角 · 无尽公路 · 九段风景"
+	content.add_child(tagline)
 
-	var free_btn := Button.new()
-	free_btn.text = "自由驾驶（无通关目标）"
-	free_btn.custom_minimum_size = Vector2(520.0, 60.0)
-	free_btn.add_theme_font_size_override("font_size", 22)
-	free_btn.pressed.connect(_on_level_selected.bind({}))
-	vbox.add_child(free_btn)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0.0, 26.0)
+	content.add_child(spacer)
 
-	var help_btn := Button.new()
-	help_btn.text = "游戏帮助"
-	help_btn.custom_minimum_size = Vector2(520.0, 60.0)
-	help_btn.add_theme_font_size_override("font_size", 22)
-	help_btn.pressed.connect(_show_help)
-	vbox.add_child(help_btn)
+	var menu_box := VBoxContainer.new()
+	menu_box.add_theme_constant_override("separation", 14)
+	content.add_child(menu_box)
 
-	var quit_btn := Button.new()
-	quit_btn.text = "退出游戏"
-	quit_btn.custom_minimum_size = Vector2(520.0, 60.0)
-	quit_btn.add_theme_font_size_override("font_size", 22)
-	quit_btn.pressed.connect(func() -> void: get_tree().quit())
-	vbox.add_child(quit_btn)
+	_start_btn = _make_home_button(menu_box, "开始游戏", 26, 60.0, true)
+	_start_btn.pressed.connect(func() -> void: _show_page(Page.LEVELS))
+	var help_btn := _make_home_button(menu_box, "游戏帮助", 22, 52.0)
+	help_btn.pressed.connect(func() -> void: _show_page(Page.HELP))
+	var settings_btn := _make_home_button(menu_box, "游戏设置", 22, 52.0)
+	settings_btn.pressed.connect(func() -> void: _show_page(Page.SETTINGS))
+	var quit_btn := _make_home_button(menu_box, "退出游戏", 22, 52.0)
+	quit_btn.pressed.connect(_open_quit_confirm)
 
-	_help_layer = null
+	# 底部信息：版本（左）与键位提示（右）
+	var version := MenuUI.style_label(Label.new(), 16, Color(0.45, 0.52, 0.62))
+	version.text = VERSION_TEXT
+	version.anchor_left = 0.02
+	version.anchor_top = 0.96
+	version.anchor_right = 0.4
+	_home_root.add_child(version)
 
-func _show_help() -> void:
-	if _help_layer != null:
+	var hint := MenuUI.style_label(Label.new(), 16, Color(0.45, 0.52, 0.62))
+	hint.text = HINT_TEXT
+	hint.anchor_left = 0.55
+	hint.anchor_right = 0.98
+	hint.anchor_top = 0.96
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_home_root.add_child(hint)
+
+func _make_home_button(parent: Container, text: String, font_size: int,
+		height: float, primary := false) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(340.0, height)
+	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	MenuUI.style_button(btn, font_size, primary)
+	parent.add_child(btn)
+	return btn
+
+# ---------------------------------------------------------------- 退出确认
+
+func _open_quit_confirm() -> void:
+	if _quit_overlay != null:
 		return
-	_help_layer = CanvasLayer.new()
-	add_child(_help_layer)
+	_quit_overlay = Control.new()
+	_quit_overlay.name = "QuitConfirm"
+	_quit_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_quit_overlay)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.6)
+	dim.color = Color(0.0, 0.0, 0.0, 0.62)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
-			_close_help())
-	_help_layer.add_child(dim)
+			_close_quit_confirm())
+	_quit_overlay.add_child(dim)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_help_layer.add_child(center)
+	_quit_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", MenuUI.panel_style())
 	center.add_child(panel)
 
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 40)
-	margin.add_theme_constant_override("margin_right", 40)
-	margin.add_theme_constant_override("margin_top", 28)
-	margin.add_theme_constant_override("margin_bottom", 28)
-	panel.add_child(margin)
-
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
-	margin.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 20)
+	panel.add_child(vbox)
 
-	var title := Label.new()
-	title.text = "游戏帮助"
+	var title := MenuUI.style_label(Label.new(), 30)
+	title.text = "确定要退出游戏吗？"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 36)
 	vbox.add_child(title)
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(640.0, 420.0)
-	vbox.add_child(scroll)
+	var subtitle := MenuUI.style_label(Label.new(), 18, MenuUI.COL_TEXT_DIM)
+	subtitle.text = "未完成的行程不会保存"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(subtitle)
 
-	var body := RichTextLabel.new()
-	body.bbcode_enabled = true
-	body.fit_content = true
-	body.custom_minimum_size = Vector2(600.0, 0.0)
-	body.add_theme_font_size_override("normal_font_size", 22)
-	body.add_theme_font_size_override("bold_font_size", 24)
-	body.text = "[b]【游戏介绍】[/b]\n第一视角公路驾驶游戏：在程序生成的公路上无尽前行，沿路风景按里程逐段变换——草原花海、云杉林海、山乡人家、湖畔湿地、秋色长廊、金色田野、雪岭垭口、丹霞峡谷与古刹山门；地面色彩、树林、花田、村舍、湖泊与雪峰都会在行驶中依次掠过，屏幕顶部显示当前风景名。\n\n[b]【操作方式】[/b]\nW / ↑：油门（不给油就没有动力，车辆靠惯性滑行）\nS / ↓：刹车（按住减速，可完全刹停）\nSpace：驻车制动（拉起后锁死车辆，再按释放）\n← / → 或 A / D：左右转向（松手自动回正，车速越快转向越沉）\nEsc：暂停菜单（继续行驶 / 返回主菜单）\n\n[b]【关卡目标】[/b]\n在主菜单选择关卡，行驶里程达到目标即通关：\n· 唐僧取经路——十万八千里，功德圆满\n· 国道 G318——5476 公里，山路多弯多坡\n· 也可选“自由驾驶”，无目标闲逛\n\n[b]【驾驶提示】[/b]\n· 上坡减速、下坡助推，长下坡注意提前刹车\n· 刮蹭护栏会摩擦掉速，贴边行驶需谨慎\n· 弯道处车速过快容易撞上护栏，提前减速\n\n[b]【其他】[/b]\n关卡定义可在 config/game_config.json 的 levels 段中自由增删修改；发动机与刹车参数可在 tuning_shop 段中配置。"
-	scroll.add_child(body)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(row)
 
-	var close_btn := Button.new()
-	close_btn.text = "关闭"
-	close_btn.custom_minimum_size = Vector2(320.0, 52.0)
-	close_btn.add_theme_font_size_override("font_size", 24)
-	close_btn.pressed.connect(_close_help)
-	vbox.add_child(close_btn)
+	var cancel_btn := Button.new()
+	cancel_btn.text = "取消"
+	cancel_btn.custom_minimum_size = Vector2(180.0, 50.0)
+	MenuUI.style_button(cancel_btn, 22)
+	cancel_btn.pressed.connect(_close_quit_confirm)
+	row.add_child(cancel_btn)
 
-func _close_help() -> void:
-	if _help_layer != null:
-		_help_layer.queue_free()
-		_help_layer = null
+	var confirm_btn := Button.new()
+	confirm_btn.text = "退出游戏"
+	confirm_btn.custom_minimum_size = Vector2(180.0, 50.0)
+	MenuUI.style_button(confirm_btn, 22, true)
+	confirm_btn.pressed.connect(func() -> void: get_tree().quit())
+	row.add_child(confirm_btn)
+
+	cancel_btn.grab_focus()
+	MenuUI.fade_in(panel, 10.0, 0.18)
+
+func _close_quit_confirm() -> void:
+	if _quit_overlay != null:
+		_quit_overlay.queue_free()
+		_quit_overlay = null
+		if _current_page == _pages[Page.HOME] and _start_btn != null:
+			_start_btn.grab_focus()
+
+# ---------------------------------------------------------------- 输入与流程
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if _quit_overlay != null:
+			_close_quit_confirm()
+		elif _current_page == _pages[Page.HOME]:
+			_open_quit_confirm()
+		else:
+			_go_home()
 
 func _on_level_selected(level: Dictionary) -> void:
 	LevelManager.start_level(level)
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
-func _fmt_goal(v: float) -> String:
-	if v < 10000.0:
-		return "%.0f" % v
-	return "%.1f万" % (v / 10000.0)
+## 调试截图：依次展示各页面并保存到 res://_shots/（仅 --menu-shot 参数时启用）
+func _capture_debug_shots() -> void:
+	var dir := ProjectSettings.globalize_path("res://_shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var pages := {
+		"menu_home": Page.HOME,
+		"menu_levels": Page.LEVELS,
+		"menu_help": Page.HELP,
+		"menu_settings": Page.SETTINGS,
+	}
+	for shot_name: String in pages:
+		_show_page(pages[shot_name], false)
+		await get_tree().create_timer(0.4).timeout
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.save_png("%s/%s.png" % [dir, shot_name])
+	get_tree().quit()

@@ -1,0 +1,112 @@
+class_name SettingsPage
+extends Control
+## 二级页：游戏设置。显示模式 / 窗口尺寸 / 垂直同步，即时生效并持久化。
+
+signal back_requested
+
+var _display_opt: OptionButton
+var _size_opt: OptionButton
+var _vsync_check: CheckButton
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var back := _make_back_button()
+	back.pressed.connect(func() -> void: back_requested.emit())
+	add_child(back)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", MenuUI.panel_style())
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 22)
+	panel.add_child(vbox)
+
+	var title := MenuUI.style_label(Label.new(), 38)
+	title.text = "游戏设置"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+
+	# 显示模式
+	_display_opt = OptionButton.new()
+	_display_opt.custom_minimum_size = Vector2(220.0, 46.0)
+	_display_opt.add_item("窗口")
+	_display_opt.add_item("全屏")
+	_display_opt.add_item("无边框全屏")
+	MenuUI.style_button(_display_opt, 20)
+	_display_opt.item_selected.connect(func(index: int) -> void:
+		UserSettings.set_display_mode(index)
+		_refresh())
+	_add_row(vbox, "显示模式", _display_opt)
+
+	# 窗口尺寸（仅窗口模式可用）
+	_size_opt = OptionButton.new()
+	_size_opt.custom_minimum_size = Vector2(220.0, 46.0)
+	for size: Vector2i in UserSettings.WINDOW_SIZES:
+		_size_opt.add_item("%d × %d" % [size.x, size.y])
+	MenuUI.style_button(_size_opt, 20)
+	_size_opt.item_selected.connect(func(index: int) -> void:
+		UserSettings.set_window_size(index))
+	_add_row(vbox, "窗口尺寸", _size_opt)
+
+	# 垂直同步
+	_vsync_check = CheckButton.new()
+	_vsync_check.toggled.connect(func(on: bool) -> void: UserSettings.set_vsync(on))
+	_add_row(vbox, "垂直同步", _vsync_check)
+
+	# 恢复默认
+	var reset_row := HBoxContainer.new()
+	reset_row.alignment = BoxContainer.ALIGNMENT_END
+	var reset_btn := Button.new()
+	reset_btn.text = "恢复默认"
+	reset_btn.custom_minimum_size = Vector2(150.0, 44.0)
+	MenuUI.style_button(reset_btn, 20)
+	reset_btn.pressed.connect(func() -> void:
+		UserSettings.reset_to_defaults()
+		_refresh())
+	reset_row.add_child(reset_btn)
+	vbox.add_child(reset_row)
+
+	var note := MenuUI.style_label(Label.new(), 16, MenuUI.COL_TEXT_DIM)
+	note.text = "设置即时生效，并自动保存到本地（user://settings.json）"
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(note)
+
+	_refresh()
+
+func focus_first() -> void:
+	if _display_opt != null:
+		_display_opt.grab_focus()
+
+func _refresh() -> void:
+	if _display_opt == null:
+		return
+	_display_opt.select(UserSettings.display_mode)
+	_size_opt.select(UserSettings.window_size_index)
+	_size_opt.disabled = UserSettings.display_mode != 0
+	_vsync_check.button_pressed = UserSettings.vsync_enabled
+
+func _add_row(parent: VBoxContainer, label_text: String, control: Control) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	var lbl := MenuUI.style_label(Label.new(), 22)
+	lbl.text = label_text
+	lbl.custom_minimum_size = Vector2(160.0, 0.0)
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(lbl)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(control)
+	parent.add_child(row)
+
+func _make_back_button() -> Button:
+	var back := Button.new()
+	back.text = "‹  返回"
+	back.position = Vector2(28.0, 24.0)
+	back.custom_minimum_size = Vector2(120.0, 44.0)
+	MenuUI.style_button(back, 20)
+	return back
