@@ -47,7 +47,6 @@ ConfigManager="*res://scripts/ConfigManager.gd"
 LevelManager="*res://scripts/LevelManager.gd"
 DebugLogger="*res://scripts/DebugLogger.gd"
 UserSettings="*res://scripts/UserSettings.gd"
-_Bench="*res://scripts/_Bench.gd"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

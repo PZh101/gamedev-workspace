@@ -17,11 +17,12 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_setup_environment()
-	var loading := _show_loading_label()
-	# 等一帧让载入提示先绘制出来，再分帧生成世界（协程内逐段让出主线程）
+	_show_loading_page()
+	# 等一帧让载入页先绘制出来，再分帧生成世界（协程内逐段让出主线程）
 	await get_tree().process_frame
+	_road.generation_progress.connect(_on_generation_progress)
 	await _road.generate()
-	loading.queue_free()
+	_close_loading_page()
 	_vehicle.initialize(_road)
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
 	_vehicle.parking_changed.connect(_hud.on_parking_changed)
@@ -37,19 +38,84 @@ func _ready() -> void:
 	_vehicle.distance_changed.connect(_on_scenery_distance)
 	_on_scenery_distance(0.0)
 
-func _show_loading_label() -> Label:
-	var label := Label.new()
-	label.name = "LoadingLabel"
-	label.text = "正在生成沿途风景…"
-	label.set_anchors_preset(Control.PRESET_CENTER)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 26)
-	label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82, 1.0))
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
-	label.add_theme_constant_override("outline_size", 4)
-	_hud.add_child(label)
-	return label
+## 全屏载入进度页：世界分帧生成期间每帧都会刷新（进度条 + 百分比），
+## 完成后整体移除，玩家从"黑屏卡住"变成看到明确的生成进度。
+var _loading_layer: CanvasLayer
+var _loading_bar: ProgressBar
+var _loading_pct: Label
+var _loading_stage: Label
 
+func _show_loading_page() -> void:
+	_loading_layer = CanvasLayer.new()
+	_loading_layer.name = "LoadingLayer"
+	_loading_layer.layer = 100
+	add_child(_loading_layer)
+
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_layer.add_child(root)
+
+	var shade := ColorRect.new()
+	shade.name = "Shade"
+	shade.color = Color(0.055, 0.085, 0.09, 1.0)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(shade)
+
+	var box := VBoxContainer.new()
+	box.name = "Box"
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.add_theme_constant_override("separation", 14)
+	root.add_child(box)
+
+	var title := Label.new()
+	title.name = "Title"
+	title.text = "正在生成沿途风景…"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82, 1.0))
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	title.add_theme_constant_override("outline_size", 4)
+	box.add_child(title)
+
+	_loading_bar = ProgressBar.new()
+	_loading_bar.name = "Bar"
+	_loading_bar.min_value = 0.0
+	_loading_bar.max_value = 1.0
+	_loading_bar.value = 0.0
+	_loading_bar.show_percentage = false
+	_loading_bar.custom_minimum_size = Vector2(420, 16)
+	box.add_child(_loading_bar)
+
+	_loading_pct = Label.new()
+	_loading_pct.name = "Percent"
+	_loading_pct.text = "0%  准备中"
+	_loading_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_pct.add_theme_font_size_override("font_size", 18)
+	_loading_pct.add_theme_color_override("font_color", Color(0.82, 0.88, 0.82, 1.0))
+	box.add_child(_loading_pct)
+
+	_loading_stage = Label.new()
+	_loading_stage.name = "Hint"
+	_loading_stage.text = "地形、树林与沿途地标正在按里程生成，完成后自动进入"
+	_loading_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_stage.add_theme_font_size_override("font_size", 15)
+	_loading_stage.add_theme_color_override("font_color", Color(0.58, 0.64, 0.62, 1.0))
+	box.add_child(_loading_stage)
+
+func _on_generation_progress(ratio: float, stage: String) -> void:
+	if _loading_bar != null:
+		_loading_bar.value = clampf(ratio, 0.0, 1.0)
+	if _loading_pct != null:
+		_loading_pct.text = "%d%%  %s" % [int(round(clampf(ratio, 0.0, 1.0) * 100.0)), stage]
+
+func _close_loading_page() -> void:
+	if _loading_layer != null:
+		_loading_layer.queue_free()
+		_loading_layer = null
+		_loading_bar = null
+		_loading_pct = null
 func _setup_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR

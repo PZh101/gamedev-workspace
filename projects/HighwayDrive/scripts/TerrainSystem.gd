@@ -1,4 +1,7 @@
 extends Node3D
+
+## 地形分帧生成进度（0~1）与阶段文字，RoadSystem 转发给载入页
+signal terrain_progress(ratio: float, stage: String)
 ## 地形系统（v2）：程序化生成丰富地形，不依赖任何外部美术资源。
 ## - 基础丘陵：分形噪声（FastNoiseLite）
 ## - 高山：大尺度山脉遮罩噪声加权，部分地区隆起为高山
@@ -35,6 +38,12 @@ var _field_y: Dictionary = {}      # Vector2i -> float（最近路点高程场�
 var _field_bridge: Dictionary = {} # Vector2i -> float（桥位标记场 0/1）
 var _field_s: Dictionary = {}      # Vector2i -> float（最近路点沿路里程，风景带着色用）
 var _road_s: PackedFloat32Array = PackedFloat32Array()  # 路点索引 -> 累计里程
+var _river_field_dist := PackedFloat32Array()   # 地形顶点 -> 最近河流距离
+var _river_field_bed := PackedFloat32Array()    # 地形顶点 -> 该处河床高程
+var _river_field_full := PackedFloat32Array()   # 地形顶点 -> 该河流谷地全宽
+var _river_field_water := PackedFloat32Array()  # 地形顶点 -> 该处水面半宽
+var _height_field := PackedFloat32Array()       # 地形顶点最终高度（植被贴地直接查表）
+var _grid_n := 0
 var _route  # ScenicRoute 实例（可为 null，未启用时回退原色板）
 var _flat_dist := 0.0             # 路侧保持低平开阔的距离
 var _ring_radius := 2000.0        # 闭环公路半径（距离场覆盖外的解析兜底）
@@ -52,25 +61,44 @@ func generate(road: Node3D, route = null, chunk_rows := 0) -> void:
 	_load_config()
 	_init_noise()
 	var rivers := _load_rivers()
+	terrain_progress.emit(0.02, "构建距离场")
 	_build_road_buckets(road)
 	_build_river_buckets(rivers)
 	if chunk_rows > 0:
 		await get_tree().process_frame
 	_build_road_field(road)
 	_build_river_water(rivers)
+	terrain_progress.emit(0.1, "河谷与水面")
 	if chunk_rows > 0:
 		await get_tree().process_frame
-	await _build_terrain_mesh(chunk_rows)
+	await _build_terrain_mesh(chunk_rows, rivers)
+	terrain_progress.emit(1.0, "地形完成")
 	DebugLogger.log_msg("地形生成完成：耗时 %d ms，边长 %.0fm，丘陵高差 %.0fm，山高 %.0fm，河流 %d 条" % [
 		Time.get_ticks_msec() - t0, _size, _hill_scale, _mountain_scale, rivers.size()])
 
 ## 查询世界坐标处的地形高度（含道路走廊贴合与河流开凿；植被散布用）
+## 地形网格已算好每个顶点的最终高度，这里直接双线性查表，避免每棵树/草丛
+## 重新跑一遍噪声 + 河流近邻 + 距离场插值（原实现是植被生成卡顿的主因）。
 func sample_height(world_pos: Vector3) -> float:
+	if _height_field.size() > 0 and _grid_n > 1:
+		var half := _size * 0.5
+		var u := clampf((world_pos.x + half) / _cell, 0.0, float(_grid_n - 1) - 0.001)
+		var v := clampf((world_pos.z + half) / _cell, 0.0, float(_grid_n - 1) - 0.001)
+		var i0 := int(floor(u))
+		var j0 := int(floor(v))
+		var fu := u - float(i0)
+		var fv := v - float(j0)
+		var n := _grid_n
+		var h00 := _height_field[j0 * n + i0]
+		var h10 := _height_field[j0 * n + i0 + 1]
+		var h01 := _height_field[(j0 + 1) * n + i0]
+		var h11 := _height_field[(j0 + 1) * n + i0 + 1]
+		return lerpf(lerpf(h00, h10, fu), lerpf(h01, h11, fu), fv)
+	# 高度场未就绪时回退到解析计算（保持接口向后兼容）
 	var wild := _wild_and_river(world_pos.x, world_pos.z).x
 	var dist := _distance_at(world_pos.x, world_pos.z)
 	if dist >= _outer:
 		return wild
-	# 桥位处走廊让位：强制切回野地（谷地与水体从桥下穿过）
 	var t := maxf(_flatten_factor(dist), _smooth_bridge_at(world_pos.x, world_pos.z))
 	if t >= 0.999:
 		return wild
@@ -84,8 +112,14 @@ func sample_wild_height(world_pos: Vector3) -> float:
 func is_bridge_at(x: float, z: float) -> bool:
 	return _smooth_bridge_at(x, z) > 0.5
 
-## 该位置是否为水面（植被避开水面）
+## 该位置是否为水面（植被避开水面）；生成期直接查预计算的河流场
 func is_water(x: float, z: float) -> bool:
+	if _river_field_dist.size() > 0 and _grid_n > 1:
+		var half := _size * 0.5
+		var i := clampi(int(round((x + half) / _cell)), 0, _grid_n - 1)
+		var j := clampi(int(round((z + half) / _cell)), 0, _grid_n - 1)
+		var idx := j * _grid_n + i
+		return _river_field_dist[idx] < _river_field_water[idx]
 	var riv := _nearest_river(x, z)
 	return not riv.is_empty() and riv["dist"] < riv["water_half"]
 
@@ -375,10 +409,53 @@ func _build_river_water(rivers: Array) -> void:
 
 # ---------------------------------------------------------------- 网格构建
 
-func _build_terrain_mesh(chunk_rows := 0) -> void:
+## 预计算"每个地形顶点的最近河流信息"。旧实现里 9 万顶点各扫描 9×9 个空间桶
+## （约 730 万次字典查询），是进入关卡卡顿的主因；这里按河流采样点反向填充一次即可。
+func _build_river_field(n: int, half: float, rivers: Array) -> void:
+	var count := n * n
+	_river_field_dist.resize(count)
+	_river_field_bed.resize(count)
+	_river_field_full.resize(count)
+	_river_field_water.resize(count)
+	for k in range(count):
+		_river_field_dist[k] = FAR_DISTANCE
+		_river_field_bed[k] = 0.0
+		_river_field_full[k] = 1.0
+		_river_field_water[k] = 0.0
+	var span := int(ceil(_max_river_width / _cell)) + 1
+	for riv in rivers:
+		var full := float(riv["full_width"])
+		var water_half := float(riv["water_half"])
+		for p: Vector3 in riv["points"]:
+			var ci := int(round((p.x + half) / _cell))
+			var cj := int(round((p.z + half) / _cell))
+			for dj in range(-span, span + 1):
+				var j := cj + dj
+				if j < 0 or j >= n:
+					continue
+				var z := -half + float(j) * _cell
+				for di in range(-span, span + 1):
+					var i := ci + di
+					if i < 0 or i >= n:
+						continue
+					var x := -half + float(i) * _cell
+					var d := Vector2(p.x - x, p.z - z).length()
+					if d > _max_river_width:
+						continue
+					var idx := j * n + i
+					if d < _river_field_dist[idx]:
+						_river_field_dist[idx] = d
+						_river_field_bed[idx] = p.y
+						_river_field_full[idx] = full
+						_river_field_water[idx] = water_half
+
+func _build_terrain_mesh(chunk_rows := 0, rivers: Array = []) -> void:
 	var n := int(_size / _cell) + 1
 	var half := _size * 0.5
 	var count := n * n
+	_build_river_field(n, half, rivers)
+	terrain_progress.emit(0.15, "起伏与河谷")
+	_grid_n = n
 	var heights := PackedFloat32Array()
 	heights.resize(count)
 	# 一次遍历同时缓存顶点色所需的中间量，避免第二遍重复跑噪声/河流近邻/距离场
@@ -394,20 +471,30 @@ func _build_terrain_mesh(chunk_rows := 0) -> void:
 		for i in range(n):
 			var x := -half + float(i) * _cell
 			var idx := j * n + i
-			var wr := _wild_and_river(x, z)
 			var dist := _distance_at(x, z)
-			var h := wr.x
+			var gain := clampf((dist - _flat_dist) / maxf(_gain_dist, 1.0), 0.0, 1.0)
+			var h := clampf((_noise.get_noise_2d(x, z) + 1.0) * 0.5, 0.0, 1.0) * _hill_scale * gain
+			var m := clampf((_mountain_noise.get_noise_2d(x, z) + 1.0) * 0.5, 0.0, 1.0)
+			h += pow(m, _mountain_power) * _mountain_scale * gain
+			var rd := _river_field_dist[idx]
+			if rd < FAR_DISTANCE:
+				var c := clampf(1.0 - rd / maxf(_river_field_full[idx], 1.0), 0.0, 1.0)
+				c = c * c * (3.0 - 2.0 * c)
+				h = lerpf(h, _river_field_bed[idx], c)
 			if dist < _outer:
 				var t := maxf(_flatten_factor(dist), _smooth_bridge_at(x, z))
 				if t < 0.999:
-					h = lerpf(_channel_at(_field_y, x, z, 0.0), wr.x, t)
+					h = lerpf(_channel_at(_field_y, x, z, 0.0), h, t)
 			heights[idx] = h
-			river_dists[idx] = wr.y
+			river_dists[idx] = rd
 			road_dists[idx] = dist
 			seg_ss[idx] = _channel_at(_field_s, x, z, -1.0)
 		if chunk_rows > 0 and j > 0 and j % chunk_rows == 0:
+			terrain_progress.emit(0.15 + 0.45 * float(j) / float(n), "塑造地形起伏")
 			await get_tree().process_frame
 
+	# 高度场就绪后立刻发布（后续植被/地标生成用查表取高度）
+	_height_field = heights.duplicate()
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -429,6 +516,7 @@ func _build_terrain_mesh(chunk_rows := 0) -> void:
 			colors.append(_terrain_color(Vector2(x, z), slope,
 				river_dists[idx], road_dists[idx], seg_ss[idx]))
 		if chunk_rows > 0 and j > 0 and j % chunk_rows == 0:
+			terrain_progress.emit(0.6 + 0.35 * float(j) / float(n), "绘制地表色板")
 			await get_tree().process_frame
 
 	for j in range(n - 1):

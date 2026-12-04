@@ -1,5 +1,8 @@
 extends Node3D
 
+## 世界分帧生成进度（0~1）与当前阶段文字，Main 的载入页订阅此信号
+signal generation_progress(ratio: float, stage: String)
+
 const SIGN_CSV_PATH := "res://config/location_names.csv"
 const TerrainSystemScript := preload("res://scripts/TerrainSystem.gd")
 const ScenicRouteScript := preload("res://scripts/ScenicRoute.gd")
@@ -64,21 +67,35 @@ func generate() -> void:
 	_baked_points = _curve.get_baked_points()
 	_last_sample_idx = -1
 	_setup_route()
+	_set_progress(0.05, "规划路线")
 	# 分帧生成：把地形、植被、地标等重活摊到多帧，避免进入关卡时一帧冻结
 	await _build_ground()
+	_set_progress(0.75, "地形完成")
 	await get_tree().process_frame
 	_build_road_mesh()
 	_build_road_markings()
+	_set_progress(0.82, "铺设路面")
 	await get_tree().process_frame
 	_build_trees()
+	_set_progress(0.88, "栽种树林")
 	await get_tree().process_frame
 	_build_scatter()
+	_set_progress(0.93, "散布花草")
 	await get_tree().process_frame
 	_build_landmarks()
 	_build_bridges()
 	_build_road_signs()
+	_set_progress(0.98, "安置地标")
 	await get_tree().process_frame
+	_set_progress(1.0, "即将进入")
 	DebugLogger.log_msg("道路生成完成，采样点 %d 个" % _baked_points.size())
+
+func _set_progress(ratio: float, stage: String) -> void:
+	generation_progress.emit(clampf(ratio, 0.0, 1.0), stage)
+
+## 地形进度（0~1）映射到总进度 0.08~0.75 区间
+func _on_terrain_progress(ratio: float, stage: String) -> void:
+	_set_progress(0.08 + ratio * 0.67, stage)
 
 func _setup_route() -> void:
 	_route = ScenicRouteScript.new()
@@ -980,6 +997,7 @@ func _build_ground() -> void:
 	var terrain := TerrainSystemScript.new()
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
+	terrain.terrain_progress.connect(_on_terrain_progress)
 	var chunk_rows: int = int(ConfigManager.get_value("terrain", "build_chunk_rows", 16))
 	await terrain.generate(self, _route, chunk_rows)
 	_terrain = terrain
