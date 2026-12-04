@@ -375,7 +375,7 @@ func _build_river_water(rivers: Array) -> void:
 
 # ---------------------------------------------------------------- 网格构建
 
-func _build_terrain_mesh() -> void:
+func _build_terrain_mesh(chunk_rows := 0) -> void:
 	var n := int(_size / _cell) + 1
 	var half := _size * 0.5
 	var count := n * n
@@ -405,6 +405,8 @@ func _build_terrain_mesh() -> void:
 			river_dists[idx] = wr.y
 			road_dists[idx] = dist
 			seg_ss[idx] = _channel_at(_field_s, x, z, -1.0)
+		if chunk_rows > 0 and j % chunk_rows == 0:
+			await get_tree().process_frame
 
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -426,6 +428,8 @@ func _build_terrain_mesh() -> void:
 			var slope := Vector2((hr - hl) / (2.0 * _cell), (hu - hd) / (2.0 * _cell)).length()
 			colors.append(_terrain_color(Vector2(x, z), slope,
 				river_dists[idx], road_dists[idx], seg_ss[idx]))
+		if chunk_rows > 0 and j % chunk_rows == 0:
+			await get_tree().process_frame
 
 	for j in range(n - 1):
 		for i in range(n - 1):

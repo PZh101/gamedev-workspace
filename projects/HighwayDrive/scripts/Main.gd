@@ -17,7 +17,11 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_setup_environment()
-	_road.generate()
+	var loading := _show_loading_label()
+	# 等一帧让载入提示先绘制出来，再分帧生成世界（协程内逐段让出主线程）
+	await get_tree().process_frame
+	await _road.generate()
+	loading.queue_free()
 	_vehicle.initialize(_road)
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
 	_vehicle.parking_changed.connect(_hud.on_parking_changed)
@@ -31,6 +35,20 @@ func _ready() -> void:
 	_build_progress_label()
 	_build_scenery_label()
 	_vehicle.distance_changed.connect(_on_scenery_distance)
+	_on_scenery_distance(0.0)
+
+func _show_loading_label() -> Label:
+	var label := Label.new()
+	label.name = "LoadingLabel"
+	label.text = "正在生成沿途风景…"
+	label.set_anchors_preset(Control.PRESET_CENTER)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 26)
+	label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	label.add_theme_constant_override("outline_size", 4)
+	_hud.add_child(label)
+	return label
 
 func _setup_environment() -> void:
 	var env := Environment.new()

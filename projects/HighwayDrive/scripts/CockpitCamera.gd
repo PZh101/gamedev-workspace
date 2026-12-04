@@ -42,6 +42,9 @@ func _ready() -> void:
 	_interior.scale = Vector3.ONE * _cockpit_scale
 	add_child(_interior)
 	cull_mask = WORLD_RENDER_LAYER | COCKPIT_RENDER_LAYER
+	# 驾驶舱最近几何约 0.3m，near 从默认 0.05 抬到 0.2 可显著改善 far=3000m 时的
+	# 深度缓冲精度，减少远处路面标线的 z-fighting 与闪烁
+	near = float(ConfigManager.get_value("camera", "near", 0.2))
 	far = float(ConfigManager.get_value("camera", "far", 3000.0))
 	make_current()
 	_build_interior()

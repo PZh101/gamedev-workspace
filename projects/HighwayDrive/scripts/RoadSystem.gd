@@ -64,14 +64,20 @@ func generate() -> void:
 	_baked_points = _curve.get_baked_points()
 	_last_sample_idx = -1
 	_setup_route()
-	_build_ground()
+	# 分帧生成：把地形、植被、地标等重活摊到多帧，避免进入关卡时一帧冻结
+	await _build_ground()
+	await get_tree().process_frame
 	_build_road_mesh()
 	_build_road_markings()
+	await get_tree().process_frame
 	_build_trees()
+	await get_tree().process_frame
 	_build_scatter()
+	await get_tree().process_frame
 	_build_landmarks()
 	_build_bridges()
 	_build_road_signs()
+	await get_tree().process_frame
 	DebugLogger.log_msg("道路生成完成，采样点 %d 个" % _baked_points.size())
 
 func _setup_route() -> void:
@@ -974,5 +980,6 @@ func _build_ground() -> void:
 	var terrain := TerrainSystemScript.new()
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
-	terrain.generate(self, _route)
+	var chunk_rows: int = int(ConfigManager.get_value("terrain", "build_chunk_rows", 16))
+	await terrain.generate(self, _route, chunk_rows)
 	_terrain = terrain
