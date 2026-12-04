@@ -34,7 +34,9 @@
   2. **末段名等价匹配**：归一化后仍只在一侧存在的路径，按**末段节点名**配对。
      配对成功且数据完全一致 → 判为「结构重排（父层级变化）」，
      属于组件化的必然结果，**不判 FAIL**；
-     配对不上、或数据不一致 → 判为「真实节点增删」，**判 FAIL**。
+     同名但**数据不一致**（两侧都有 MESH/材质/相机/光源载荷）→ 判为
+     「同名节点内容不同」（**数据变了**，不是结构变了），**判 FAIL**；
+     配对不上、或一侧根本没有载荷 → 判为「真实节点增删」，**判 FAIL**。
 
   · 纯容器路径（其下没有任何 MESH/MMESH/CAM/LIGHT/SUBVP 数据）单独增删
     → 判为「空容器增删」，**不判 FAIL**（它不产生任何可见效果）。
@@ -190,36 +192,71 @@ def compare_scope(a_map, b_map, want_vehicle, args, label, a_raw=None, b_raw=Non
             content_diff.append(k)
 
     # ---- 「仅一侧存在」的路径：先按末段名配对（结构重排）----
+    a_leaf = {}
+    for k in only_a:
+        a_leaf.setdefault(leaf(k), []).append(k)
     b_leaf = {}
     for k in only_b:
         b_leaf.setdefault(leaf(k), []).append(k)
     used_b = set()
+    used_a = set()
     rearranged = []
+    same_leaf_changed = []   # 同名节点但数据不同 → 数据变了，不是结构变了
     empty_added = []
     empty_removed = []
     real_only_a = []
     real_only_b = []
 
+    def has_payload_at(m, k):
+        return any(has_payload(rec) for rec in m[k])
+
     for k in only_a:
+        cands = [ck for ck in b_leaf.get(leaf(k), []) if ck not in used_b]
         hit = None
-        for ck in b_leaf.get(leaf(k), []):
-            if ck in used_b:
-                continue
+        for ck in cands:
             if a_map[k] == b_map[ck]:
                 hit = ck
                 break
         if hit:
             rearranged.append((k, hit))
             used_b.add(hit)
-        elif not any(has_payload(rec) for rec in a_map[k]):
+            used_a.add(k)
+            continue
+        # 同末段名、双方都有载荷、但数据不一致 → 这是「数据变了」，
+        # 不是「结构变了」。不配对的话会被误报成「节点删除 + 节点新增」。
+        diff_hit = None
+        for ck in cands:
+            if has_payload_at(a_map, k) and has_payload_at(b_map, ck):
+                diff_hit = ck
+                break
+        if diff_hit:
+            same_leaf_changed.append((k, diff_hit))
+            used_b.add(diff_hit)
+            used_a.add(k)
+            continue
+        if not has_payload_at(a_map, k):
             empty_removed.append(k)
         else:
             real_only_a.append(k)
+        used_a.add(k)
 
     for k in only_b:
         if k in used_b:
             continue
-        if not any(has_payload(rec) for rec in b_map[k]):
+        # 反向：找一个同末段名、双方都有载荷、且未配对的 A 侧节点
+        diff_hit = None
+        for ck in a_leaf.get(leaf(k), []):
+            if ck in used_a:
+                continue
+            if has_payload_at(a_map, ck) and has_payload_at(b_map, k):
+                diff_hit = ck
+                break
+        if diff_hit:
+            same_leaf_changed.append((diff_hit, k))
+            used_a.add(diff_hit)
+            used_b.add(k)
+            continue
+        if not has_payload_at(b_map, k):
             empty_added.append(k)
         else:
             real_only_b.append(k)
@@ -229,7 +266,7 @@ def compare_scope(a_map, b_map, want_vehicle, args, label, a_raw=None, b_raw=Non
         content_diff = [k for k in content_diff
                         if not _only_transform_diff(a_map[k], b_map[k])]
 
-    ok = not (content_diff or real_only_a or real_only_b)
+    ok = not (content_diff or real_only_a or real_only_b or same_leaf_changed)
     if args.strict_struct:
         ok = ok and not (rearranged or empty_added or empty_removed)
 
@@ -249,6 +286,13 @@ def compare_scope(a_map, b_map, want_vehicle, args, label, a_raw=None, b_raw=Non
             lines.append("      %s  ≡  %s" % (k, hit))
         if len(rearranged) > args.max_report:
             lines.append("      …… 还有 %d 组未显示" % (len(rearranged) - args.max_report))
+    if same_leaf_changed:
+        lines.append("   [同名节点内容不同] 同末段名、两侧都有载荷，但数据不一致"
+                     " → 数据变了（判失败，%d 组）:" % len(same_leaf_changed))
+        for k, hit in same_leaf_changed[:args.max_report]:
+            lines.append("      %s  ≠  %s" % (k, hit))
+        if len(same_leaf_changed) > args.max_report:
+            lines.append("      …… 还有 %d 组未显示" % (len(same_leaf_changed) - args.max_report))
     if empty_added or empty_removed:
         lines.append("   [空容器增删] 无 MESH/材质/相机/光源载荷 → 不判失败（+%d / -%d）:"
                      % (len(empty_added), len(empty_removed)))
@@ -287,7 +331,6 @@ def main() -> int:
     ap.add_argument("--verbose", action="store_true", help="打印每个差异节点的明细")
     ap.add_argument("--max-report", type=int, default=20, help="最多打印 N 条差异明细")
     args = ap.parse_args()
-
     a_lines = args.dump_a.read_text(encoding="utf-8", errors="replace").splitlines()
     b_lines = args.dump_b.read_text(encoding="utf-8", errors="replace").splitlines()
 
