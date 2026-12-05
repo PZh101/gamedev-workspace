@@ -285,6 +285,11 @@ func _on_scenery_distance(distance: float) -> void:
 		return
 	_last_scenery = name
 	_scenery_label.text = "" if name.is_empty() else "沿途风景 · %s" % name
+	# 车机屏天气与风景名同源：换段时一起换（同段天气不变，不必每帧写）。
+	var weather: Dictionary = _road.get_scenery_weather(distance)
+	_cockpit.set_screen_text(
+		str(weather.get("primary", "")), str(weather.get("secondary", ""))
+	)
 
 func _on_progress_changed(text: String, _ratio: float) -> void:
 	_progress_label.text = text

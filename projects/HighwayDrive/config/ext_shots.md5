@@ -6,9 +6,15 @@
 #
 # 注意：本文件必须放在可入库的位置 —— 截图本体在 projects/HighwayDrive/_shots/
 #       里，而该目录被 .gitignore 忽略，一次 git clean -xfd 就会被清掉。
+#
+# code_sha256 是刷基线那一刻的源码指纹（路径 + 内容）。
+# 它让基线能自证对应的是哪一份代码：源码变了而截图没变，说明这次改动
+# 不影响车外画面；源码变了、截图也变了，基线就该刷新。
 
-a25989790af441e38431a137ad2cc8bb  ext_01_front34.png
+code_sha256 = 47e1a2efbdc721f638f2bc7daf9d51280857ef3991d76c580e11fe62859dda31
+
+5d7cf2a53b0bc2ee171f8fcac490df15  ext_01_front34.png
 c6e541ca28d0ed9ac519571a58766057  ext_02_side.png
-9a7b89ae045a54e7b0f7b64e9de6150c  ext_03_rear34.png
-cdd650be528722047a5bcd26418fb5de  ext_04_top.png
-66d23d7abc7fce71a881102524801894  ext_05_cabin.png
+c6c6861d782b49679200fbf1612aa5bb  ext_03_rear34.png
+ebaf0135f4caf22386a03f6aec937edb  ext_04_top.png
+a250a97a550e94d520461b0994edf602  ext_05_cabin.png

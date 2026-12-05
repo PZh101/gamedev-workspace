@@ -155,6 +155,12 @@ func get_scenery_label(distance: float) -> String:
 		return ""
 	return _route.label_at(distance)
 
+## 当前路段的天气文案（中控屏用）：{primary, secondary}，未就绪时返回空串
+func get_scenery_weather(distance: float) -> Dictionary:
+	if not _ctx.route_ready():
+		return {"primary": "", "secondary": ""}
+	return _route.weather_at(distance)
+
 func get_road_width() -> float:
 	return _road_width
 

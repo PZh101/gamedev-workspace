@@ -473,53 +473,72 @@ def verify_build() -> list:
     if not pck.exists():
         fails.append(f"未找到 {pck.name}（exe 与 pck 分离导出时必须同时存在）")
 
-    shots_dir = BUILD_DIR / "_shots"
-    if shots_dir.is_dir():
-        for p in shots_dir.glob("*.png"):
-            p.unlink()
+    # 把产物复制到**私有临时目录**再跑，不要就地使用 build/。
+    # 原因：导出的 exe 会把截图写到自己所在目录的 _shots/ 下，
+    # 而 tools/export_loop.py 的运行门禁也会 rmtree(build/_shots) 再重跑一遍。
+    # 两者并发时会把对方刚产出的截图删掉 —— 本项目实测过：
+    # 一次 --mode all 因并发导出只数到 3 张驾驶截图（应为 5 张）而误判 FAIL。
+    # 复制到私有目录后，本检查与任何并发导出完全隔离。
+    import shutil
+    import tempfile
 
-    cmd = [str(exe), "--", "--auto-start", "0", "--auto-drive"]
-    print("[RUN ]", " ".join(cmd))
-    started = time.time()
+    sandbox = Path(tempfile.mkdtemp(prefix="hd_verify_build_"))
+    sandbox_exe = sandbox / exe.name
+    sandbox_pck = sandbox / pck.name
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(BUILD_DIR),
-            capture_output=True,
-            text=True,
-            timeout=240,
-            encoding="utf-8",
-            errors="replace",
+        shutil.copy2(exe, sandbox_exe)
+        if pck.exists():
+            shutil.copy2(pck, sandbox_pck)
+
+        shots_dir = sandbox / "_shots"
+        if shots_dir.is_dir():
+            for p in shots_dir.glob("*.png"):
+                p.unlink()
+
+        cmd = [str(sandbox_exe), "--", "--auto-start", "0", "--auto-drive"]
+        print("[RUN ]", " ".join(cmd))
+        started = time.time()
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=str(sandbox),
+                capture_output=True,
+                text=True,
+                timeout=240,
+                encoding="utf-8",
+                errors="replace",
+            )
+            log = (proc.stdout or "") + "\n" + (proc.stderr or "")
+            code = proc.returncode
+        except subprocess.TimeoutExpired:
+            fails.append("导出产物运行超时（240s）未退出")
+            return fails
+
+        print(f"[TIME] 用时 {time.time() - started:.1f}s  退出码 {code}")
+
+        if code != 0:
+            # 139 = SIGSEGV，3221225477 = 0xC0000005 访问违例
+            if code in (139, -11, 3221225477, -1073741819):
+                fails.append(f"导出产物崩溃退出（退出码 {code}）")
+            else:
+                fails.append(f"导出产物异常退出，退出码 {code}")
+
+        for label, pattern in ERROR_PATTERNS:
+            hits = [ln for ln in log.splitlines() if pattern.search(ln)]
+            if hits:
+                fails.append(f"导出产物日志出现「{label}」：{hits[0].strip()[:120]}")
+
+        produced = (
+            sorted(p.name for p in shots_dir.glob("auto_*.png"))
+            if shots_dir.is_dir()
+            else []
         )
-        log = (proc.stdout or "") + "\n" + (proc.stderr or "")
-        code = proc.returncode
-    except subprocess.TimeoutExpired:
-        fails.append("导出产物运行超时（240s）未退出")
+        if len(produced) < 5:
+            fails.append(f"导出产物只产出 {len(produced)} 张驾驶截图（应为 5 张）")
+
         return fails
-
-    print(f"[TIME] 用时 {time.time() - started:.1f}s  退出码 {code}")
-
-    if code != 0:
-        # 139 = SIGSEGV，3221225477 = 0xC0000005 访问违例
-        if code in (139, -11, 3221225477, -1073741819):
-            fails.append(f"导出产物崩溃退出（退出码 {code}）")
-        else:
-            fails.append(f"导出产物异常退出，退出码 {code}")
-
-    for label, pattern in ERROR_PATTERNS:
-        hits = [ln for ln in log.splitlines() if pattern.search(ln)]
-        if hits:
-            fails.append(f"导出产物日志出现「{label}」：{hits[0].strip()[:120]}")
-
-    produced = (
-        sorted(p.name for p in shots_dir.glob("auto_*.png"))
-        if shots_dir.is_dir()
-        else []
-    )
-    if len(produced) < 5:
-        fails.append(f"导出产物只产出 {len(produced)} 张驾驶截图（应为 5 张）")
-
-    return fails
+    finally:
+        shutil.rmtree(sandbox, ignore_errors=True)
 
 
 def main() -> int:

@@ -260,6 +260,8 @@
     "types": {
       "meadow": {
         "label": "草原花海",
+        "weather": "晴 19℃",
+        "weather_sub": "微风 2级",
         "ground": [
           [
             0.36,
@@ -293,6 +295,8 @@
       },
       "forest": {
         "label": "云杉林海",
+        "weather": "多云 15℃",
+        "weather_sub": "湿度 78%",
         "ground": [
           [
             0.18,
@@ -339,6 +343,8 @@
       },
       "village": {
         "label": "山乡人家",
+        "weather": "阴 21℃",
+        "weather_sub": "多云转晴",
         "ground": [
           [
             0.42,
@@ -368,6 +374,8 @@
       },
       "lake": {
         "label": "湖畔湿地",
+        "weather": "薄雾 14℃",
+        "weather_sub": "湿度 88%",
         "ground": [
           [
             0.28,
@@ -397,6 +405,8 @@
       },
       "autumn": {
         "label": "秋色长廊",
+        "weather": "晴 16℃",
+        "weather_sub": "西风 3级",
         "ground": [
           [
             0.58,
@@ -447,6 +457,8 @@
       },
       "farmland": {
         "label": "金色田野",
+        "weather": "晴 23℃",
+        "weather_sub": "东南风 2级",
         "ground": [
           [
             0.66,
@@ -480,6 +492,8 @@
       },
       "snow": {
         "label": "雪岭垭口",
+        "weather": "小雪 -4℃",
+        "weather_sub": "西北风 5级",
         "ground": [
           [
             0.82,
@@ -530,6 +544,8 @@
       },
       "gorge": {
         "label": "丹霞峡谷",
+        "weather": "多云 26℃",
+        "weather_sub": "干燥少雨",
         "ground": [
           [
             0.56,
@@ -564,6 +580,8 @@
       },
       "pagoda": {
         "label": "古刹山门",
+        "weather": "阴 12℃",
+        "weather_sub": "山雾弥漫",
         "ground": [
           [
             0.4,
@@ -633,23 +651,23 @@
     "scale": 1.0,
     "driver_eye_position": [
       -0.33,
-      0.16,
+      0.245,
       0.0
     ],
     "steering_position": [
       -0.33,
-      -0.185,
+      -0.16,
       -0.505
     ],
     "steering_tilt_deg": 65.0,
     "instrument_position": [
       -0.33,
-      0.034,
+      0.004,
       -0.76
     ],
     "instrument_size": [
-      0.42,
-      0.2
+      0.4,
+      0.18
     ],
     "instrument_tilt_deg": 22.0,
     "speedometer_max": 450.0,

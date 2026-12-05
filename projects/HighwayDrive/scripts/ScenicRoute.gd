@@ -70,6 +70,10 @@ func _make_segment(start: float, length: float, type_id: String, cfg: Dictionary
 		"length": length,
 		"type": type_id,
 		"label": str(cfg.get("label", type_id)),
+		# 车机屏天气文案：跟着风景段走（草原晴暖 / 雪岭小雪），
+		# 纯展示数据，不参与地形与植被生成。
+		"weather": str(cfg.get("weather", "")),
+		"weather_sub": str(cfg.get("weather_sub", "")),
 		"ground": cfg.get("ground", []),
 		"tree_weights": cfg.get("tree_weights", {}),
 		"tree_density": clampf(float(cfg.get("tree_density", 1.0)), 0.0, 2.0),
@@ -92,6 +96,17 @@ func label_at(s_m: float) -> String:
 	if not _ready:
 		return ""
 	return str(_segments[_index_at(fposmod(s_m, _total))]["label"])
+
+## 当前路段的天气文案（中控屏用）：{primary: 主行, secondary: 副行}
+## 只取"整段所属路段"，不做过渡混合——天气是离散描述，混到一半没有意义。
+func weather_at(s_m: float) -> Dictionary:
+	if not _ready:
+		return {"primary": "", "secondary": ""}
+	var seg: Dictionary = _segments[_index_at(fposmod(s_m, _total))]
+	return {
+		"primary": str(seg.get("weather", "")),
+		"secondary": str(seg.get("weather_sub", "")),
+	}
 
 ## 按里程查询当前段（含与相邻段的过渡混合），纯函数、可重复调用
 ## 返回：{index, label, type, ground, tree_weights, tree_density, tree_palette,

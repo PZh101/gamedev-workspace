@@ -15,6 +15,12 @@ extends CarPart
 ## 加 class_name 也解决不了——class_name 与同名 autoload 冲突会被引擎拒绝。
 const AppFontScript := preload("res://scripts/AppFont.gd")
 
+# ---------------------------------------------------------------- 屏幕文字
+## 屏幕两行文字（主行大字 / 副行小字）。初值是"没接上数据源时的占位"，
+## 运行时由 set_screen_text() 覆写（当前风景段的天气）。
+var _primary_label: Label3D
+var _secondary_label: Label3D
+
 # ---------------------------------------------------------------- 中控台
 ## 整个中控台挂在一个按屏幕倾角旋转的子节点上，于是"屏幕、出风口、旋钮、文字"
 ## 天然共面——拼装时最怕的就是这几个件各偏一点，整体就散了。
@@ -116,6 +122,21 @@ func _build_screen_text(stack: Node3D) -> void:
 		if fnt != null:
 			lbl.font = fnt
 		stack.add_child(lbl)
+		if _primary_label == null:
+			_primary_label = lbl
+		else:
+			_secondary_label = lbl
+
+## 车机屏两行文案（主行 / 副行）。空串表示"这一行保持原样"，
+## 于是数据源没就绪时屏幕上仍是占位的导航文案。
+## 内容来源在逻辑层（当前风景段的天气），本组件只负责显示。
+func set_screen_text(primary: String, secondary: String) -> void:
+	if _primary_label != null and not primary.is_empty() \
+			and _primary_label.text != primary:
+		_primary_label.text = primary
+	if _secondary_label != null and not secondary.is_empty() \
+			and _secondary_label.text != secondary:
+		_secondary_label.text = secondary
 
 ## 屏幕两侧的中央出风口
 func _build_central_vents(stack: Node3D) -> void:

@@ -31,6 +31,17 @@
 纯容器路径（无 MESH/材质/相机/光源载荷）单独增删 → 不判失败。
 想把这些也当失败，加 `--strict-struct`。
 
+跨版本比对的两个坑
+------------------
+1. **`.godot` 缓存必须手动补进副本**：copytree 用 ignore_patterns('.godot')
+   会把缓存一起排掉，缺 `global_script_class_cache.cfg` 会报 27 条
+   "Could not find type XXX"（不是类真的不存在）。本工具已自动为
+   **每一个**源目录（含 --baseline 指向的 OLD 目录）各补一份自己的缓存；
+   源目录本身没有缓存时会打印 [WARN] 并给出修法。
+2. **比对器版本影响措辞、不影响结论**：同一份差异，`c55853a` 之前报
+   「真实节点增删」，`949f21f` 之后报「内容不同 / 同名节点内容不同」，
+   **两者都是 FAIL**。引用输出写文档时要连 commit 一起写，或直接写结论。
+
 为什么不用像素比对
 ------------------
 「两次运行截图像素一致」在**不固定帧步长**时不是可用的回归判据：
@@ -68,6 +79,10 @@ ENGINE_DIR = WORKSPACE / "engine" / "godot-4.2.2-stable"
 # 这里把 dump 脚本复制进项目副本根目录，用绝对路径调用。
 DUMP_SCRIPT = WORKSPACE / "tools" / "dump_scene_state.gd"
 COMPARE_SCRIPT = WORKSPACE / "tools" / "compare_scene_state.py"
+# 比对器自己的合成回归测试（不依赖 Godot，秒级）。
+# 它是本脚本的前置闸门：比对器一旦退化（对任意差异都给 PASS），
+# 本脚本就会把任何跨版本比较都判成一致 —— 那是最难察觉的假绿灯。
+SELFTEST_SCRIPT = WORKSPACE / "tools" / "test_compare_scene_state.py"
 
 
 def find_godot() -> Path:
@@ -106,6 +121,36 @@ def run_once(godot: Path, proj: Path, dump_script: Path, out_path: Path,
     return proc.returncode
 
 
+def selftest_gate() -> bool:
+    """前置闸门：先证明比对器**抓得住差异**，再用它下结论。
+
+    为什么必须先跑：比对器若退化（布尔误传成函数 → 子树键集恒空），
+    会对任意两份快照都输出「节点数 A=0 B=0 | 内容不同=0」并判 PASS。
+    那种情况下本脚本给出的「确定性达标」是**空断言**，
+    而它恰恰是用得最勤的那条判据 —— 所以必须先自证判据有效。
+
+    用例是合成的、不依赖 Godot、秒级完成，代价可忽略。
+    """
+    if not SELFTEST_SCRIPT.exists():
+        print("[WARN] 找不到比对器自测脚本 %s，跳过前置闸门"
+              % SELFTEST_SCRIPT.name)
+        return True
+    proc = subprocess.run([sys.executable, str(SELFTEST_SCRIPT)],
+                          capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=180)
+    out = (proc.stdout or "") + (proc.stderr or "")
+    if proc.returncode != 0:
+        print("[FAIL] 比对器自测未通过 —— 判据本身已失效，"
+              "此时的「一致」结论不可信：")
+        for line in out.splitlines():
+            print("   " + line.strip()[:160])
+        return False
+    for line in out.splitlines():
+        if line.startswith("==="):
+            print("   " + line.strip())
+    return True
+
+
 def compare(a: Path, b: Path, pitch_tol: float, strict_struct: bool = False) -> bool:
     cmd = [sys.executable, str(COMPARE_SCRIPT), str(a), str(b),
            "--pitch-tol", str(pitch_tol)]
@@ -128,17 +173,31 @@ def compare(a: Path, b: Path, pitch_tol: float, strict_struct: bool = False) -> 
 
 def snapshot(godot: Path, project: Path, tmp_root: Path, tag: str,
              level: int) -> Path:
-    """把项目复制到临时目录、跑一次快照，返回快照路径。"""
+    """把项目复制到临时目录、跑一次快照，返回快照路径。
+
+    注意：copytree 会把 .godot 整个排除（它是缓存，不是源码），
+    所以必须**单独把 global_script_class_cache.cfg 补回副本**。
+    缺了它，Godot 报的是 "Could not find type XXX in the current scope"
+    （实测 27 条 Parse Error），而不是「类真的不存在」。
+
+    这个副本是从**它自己的源目录**取缓存的 —— 所以 `--baseline` 指向的
+    OLD 目录会用 OLD 自己的 .godot 缓存，不会错用 NEW 的。
+    """
     proj = tmp_root / ("proj_" + tag)
     out_dir = tmp_root / ("dumps_" + tag)
     out_dir.mkdir(parents=True, exist_ok=True)
     shutil.copytree(project, proj, ignore=shutil.ignore_patterns(".godot"))
-    # .godot 里存着 global_script_class_cache.cfg，缺了会报
-    # "Could not find type XXX in the current scope"。所以要带上。
     cache = project / ".godot" / "global_script_class_cache.cfg"
     if cache.exists():
         (proj / ".godot").mkdir(parents=True, exist_ok=True)
         shutil.copy2(cache, proj / ".godot" / "global_script_class_cache.cfg")
+    else:
+        print("[WARN] %s 源目录缺少 %s —— 副本里会缺 class 缓存，"
+              "Godot 可能报大量 'Could not find type XXX'。"
+              % (tag, cache))
+        print("       修法：把源目录的 .godot/global_script_class_cache.cfg "
+              "复制到副本的 .godot/ 下（copytree 时用 "
+              "ignore_patterns('.godot') 会把它一起排掉）。")
 
     dump_script = proj / "_dump_scene_state.gd"
     shutil.copy2(DUMP_SCRIPT, dump_script)
@@ -181,6 +240,12 @@ def main() -> int:
     if not DUMP_SCRIPT.exists():
         print(f"[FAIL] 找不到 dump 脚本: {DUMP_SCRIPT}")
         return 2
+
+    print("=== 比对器自测（前置闸门）===")
+    if not selftest_gate():
+        print("\n=== 总判定: FAIL（比对器自测未通过，判据无效）===")
+        return 1
+    print()
 
     godot = find_godot()
     tmp_root = Path(tempfile.mkdtemp(prefix="hd_scene_state_"))

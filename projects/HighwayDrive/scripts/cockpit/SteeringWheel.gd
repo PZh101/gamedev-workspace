@@ -25,10 +25,14 @@ func _build() -> void:
 	_wheel_group.name = "SteeringWheelGroup"
 	wheel_rig.add_child(_wheel_group)
 
-	var trim := StandardMaterial3D.new()
-	trim.albedo_color = CockpitDimensions.WHEEL_TRIM_COLOR
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = CockpitDimensions.WHEEL_DARK_COLOR
+	# 材质统一从车身层的内饰材质库取（scripts/car/CarPart.gd 的 INTERIOR_* 体系），
+	# 方向盘才算和仪表台 / 门板 / 座椅属于"同一套内饰"。
+	# 本文件原先自带一套浅灰硬编码色（辐条轮毂读成"灰几何体 / 木板"），
+	# 与已重做的深炭灰内饰完全不搭 —— 那是整车内饰唯一还在自说自话的一套色。
+	# 轮圈取内饰基色（炭灰哑光），辐条与轮毂取更深一档的哑光软包深灰：
+	# 三段靠"同一色系里深浅两档"分开，读得出三辐结构，又不塌成黑洞。
+	var rim_mat := CarPart.trim_material()    # 轮圈：内饰基色炭灰
+	var spoke_mat := CarPart.pad_material()   # 辐条 / 轮毂：更深的哑光深灰
 
 	var wheel := MeshInstance3D.new()
 	wheel.name = "SteeringWheel"
@@ -36,7 +40,7 @@ func _build() -> void:
 	wheel_mesh.inner_radius = CockpitDimensions.WHEEL_INNER_R
 	wheel_mesh.outer_radius = CockpitDimensions.WHEEL_OUTER_R
 	wheel.mesh = wheel_mesh
-	wheel.material_override = dark
+	wheel.material_override = rim_mat
 	wheel.layers = CarDimensions.COCKPIT_RENDER_LAYER
 	_wheel_group.add_child(wheel)
 
@@ -54,7 +58,7 @@ func _build() -> void:
 				CockpitDimensions.SPOKE_DEPTH
 			)
 		spoke.mesh = spoke_mesh
-		spoke.material_override = trim
+		spoke.material_override = spoke_mat
 		spoke.rotation.z = deg_to_rad(spoke_angle)
 		var dir := Vector3(sin(deg_to_rad(spoke_angle)), cos(deg_to_rad(spoke_angle)), 0.0)
 		spoke.position = dir * CockpitDimensions.SPOKE_RADIUS
@@ -68,7 +72,7 @@ func _build() -> void:
 	hub_mesh.bottom_radius = CockpitDimensions.HUB_R
 	hub_mesh.height = CockpitDimensions.HUB_H
 	hub.mesh = hub_mesh
-	hub.material_override = trim
+	hub.material_override = spoke_mat
 	hub.layers = CarDimensions.COCKPIT_RENDER_LAYER
 	_wheel_group.add_child(hub)
 

@@ -30,6 +30,12 @@ var _cluster: InstrumentCluster
 var _steering: SteeringWheel
 var _ar_hud: ArHud
 var _mirrors: MirrorRig
+## 中控屏由 CarBody 装配（它在车体坐标系里），这里只持引用做文字转发。
+var _center_stack: CarCenterStack
+# 屏幕文案缓存：Main 可能在 _build_cockpit 之前就推来第一条天气，
+# 先存起来，装配完成后统一刷一次，避免首屏停在占位文案上。
+var _screen_primary := ""
+var _screen_secondary := ""
 
 func _ready() -> void:
 	_vehicle = get_parent() as Node3D
@@ -60,6 +66,9 @@ func _build_cockpit() -> void:
 	body.scale = Vector3.ONE * _cockpit_scale
 	_vehicle.add_child(body)
 	body.build(_cockpit_scale)
+
+	_center_stack = body.get_node_or_null("CenterStack") as CarCenterStack
+	_apply_screen_text()
 
 	_cluster = _attach(InstrumentCluster.new(), "InstrumentCluster") as InstrumentCluster
 	_steering = _attach(SteeringWheel.new(), "SteeringWheel") as SteeringWheel
@@ -105,4 +114,15 @@ func set_vehicle_state(state: int) -> void:
 func set_accel_reading(accel: float) -> void:
 	if _ar_hud != null:
 		_ar_hud.set_accel(accel)
+
+## 车机屏两行文案（主行 / 副行，目前是当前风景段的天气）。
+## 空串表示该行保持原样；装配尚未完成时只缓存，装配后再补刷。
+func set_screen_text(primary: String, secondary: String) -> void:
+	_screen_primary = primary
+	_screen_secondary = secondary
+	_apply_screen_text()
+
+func _apply_screen_text() -> void:
+	if _center_stack != null:
+		_center_stack.set_screen_text(_screen_primary, _screen_secondary)
 

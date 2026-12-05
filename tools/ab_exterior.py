@@ -17,9 +17,17 @@
          new vs new  →  同代码重跑噪声底（判据：old-vs-new 不高于它）
     5. 无论成败，最后一定把 scripts/RoadSystem.gd 还原成 new 版本。
 
-注意：old 版本需要一份拆分前的 RoadSystem.gd。默认从 git HEAD 取
-（`git show HEAD:projects/HighwayDrive/scripts/RoadSystem.gd`），
-并自动补回 gp-2 修过的 `_shuffle_with_rng` 确定性洗牌补丁。
+注意：old 版本需要一份**拆分前**的 RoadSystem.gd。
+    默认用 `--old-ref auto` 自动定位：在 git 历史里找"最近一个还没有引用
+    RoadContext / RoadConstants / RoadRandom 的 RoadSystem.gd"，
+    即重构前那份单体版。也可显式指定 `--old-ref <commit>`。
+    自动补回 gp-2 修过的 `_shuffle_with_rng` 确定性洗牌补丁。
+
+    ★ 为什么必须"定位"而不是直接取 git HEAD：
+      重构结果一旦被提交，HEAD 里存的就是拆分后的装配器了。
+      直接 `git show HEAD:...` 会把 NEW 当成 OLD 拿来比 —— A/B 退化成
+      NEW vs NEW，两边必然逐字节一致，判据给出 PASS 的假绿灯。
+      所以这里除了定位，还会在运行前断言 old 与 new 确实不是同一份代码。
 """
 import argparse
 import hashlib
@@ -35,6 +43,10 @@ ROAD_SYS = PROJECT / "scripts" / "RoadSystem.gd"
 SHOTS = PROJECT / "_shots"
 ENGINE_DIR = WORKSPACE / "engine" / "godot-4.2.2-stable"
 OLD_SRC = WORKSPACE / "_tmp_old_road.gd"
+
+# 拆分后的装配器会用到的组件符号。单体版一个都不该有 ——
+# 用它来区分"重构前"与"重构后"，以及识别 NEW/OLD 取反了的假绿灯。
+COMPONENT_MARKERS = ("RoadContext", "RoadConstants", "RoadRandom", "RoadSurface")
 
 # 这些文件一旦在本轮 A/B 期间变动，截图就不再可比（整车/相机/地形都会变）
 GUARD_FILES = [
@@ -85,30 +97,79 @@ def guard_fingerprint() -> str:
     return h.hexdigest()
 
 
-def build_old_source() -> str:
-    """从 git HEAD 取拆分前的 RoadSystem.gd，并补上 shuffle 补丁。"""
-    if OLD_SRC.exists():
-        return OLD_SRC.read_text(encoding="utf-8")
+def _git_show(rel: str, ref: str) -> str:
+    proc = subprocess.run(
+        ["git", "show", f"{ref}:{rel}"],
+        cwd=str(WORKSPACE),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or f"git show {ref}:{rel} 失败")
+    return proc.stdout
+
+
+def find_old_ref() -> str:
+    """在 git 历史里定位"重构前"那份单体 RoadSystem.gd 所在的 commit。
+
+    判据：那份文件里**不应**出现任何组件符号（RoadContext 等）。
+    从新到旧遍历历史，取第一个满足条件的 commit。
+    """
+    rel = "projects/HighwayDrive/scripts/RoadSystem.gd"
+    proc = subprocess.run(
+        ["git", "log", "--format=%H", "--", rel],
+        cwd=str(WORKSPACE),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode != 0:
+        raise SystemExit("[FAIL] 读 git log 失败：%s" % proc.stderr.strip())
+    refs = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+    if not refs:
+        raise SystemExit("[FAIL] git 历史里找不到 %s" % rel)
+    for ref in refs:
+        try:
+            raw = _git_show(rel, ref)
+        except RuntimeError:
+            continue
+        if not any(m in raw for m in COMPONENT_MARKERS):
+            return ref
+    raise SystemExit(
+        "[FAIL] git 历史里找不到重构前的单体 RoadSystem.gd —— "
+        "所有历史版本都引用了组件符号，A/B 无法进行"
+    )
+
+
+def build_old_source(old_ref: str = "auto") -> tuple[str, str]:
+    """取重构前的单体 RoadSystem.gd，并补上 shuffle 补丁。
+
+    返回 (源码文本, 实际使用的 ref)。
+    """
+    if old_ref == "auto":
+        old_ref = find_old_ref()
     rel = "projects/HighwayDrive/scripts/RoadSystem.gd"
     try:
-        raw = subprocess.run(
-            ["git", "show", f"HEAD:{rel}"],
-            cwd=str(WORKSPACE),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=True,
-        ).stdout
-    except Exception as exc:  # noqa: BLE001
-        raise SystemExit(f"[FAIL] 取不到 git HEAD 的 RoadSystem.gd：{exc}")
+        raw = _git_show(rel, old_ref)
+    except RuntimeError as exc:
+        raise SystemExit("[FAIL] 取不到 %s 的 %s 版本：%s" % (rel, old_ref, exc))
+    if any(m in raw for m in COMPONENT_MARKERS):
+        raise SystemExit(
+            "[FAIL] %s 里的 RoadSystem.gd 引用了组件符号（%s），"
+            "它是重构**后**的装配器，不能当 OLD 用" % (old_ref, "/".join(COMPONENT_MARKERS))
+        )
     if "_shuffle_with_rng" not in raw:
         # 把 helper 插到最后一个函数之前，并改写调用点
         raw = raw.replace("combos.shuffle()", "_shuffle_with_rng(combos, _make_rng(31))")
         idx = raw.rfind("func ")
         raw = raw[:idx] + SHUF_HELPER + "\n" + raw[idx:]
-    OLD_SRC.write_text(raw, encoding="utf-8")
-    return raw
+    # 缓存按 ref 命名，避免换了 ref 却读到上一轮的旧缓存
+    cache = WORKSPACE / ("_tmp_old_road_%s.gd" % old_ref[:8])
+    cache.write_bytes(raw.encode("utf-8"))
+    return raw, old_ref
 
 
 def car_present(names: list[str]) -> tuple[bool, str]:
@@ -150,10 +211,13 @@ def car_present(names: list[str]) -> tuple[bool, str]:
 
 
 def swap_road_system(variant: str, old_text: str) -> None:
+    # ★ 用 write_bytes 而不是 write_text：
+    #   write_text 在 Windows 上默认文本模式，会把 "\n" 转成 "\r\n"。
+    #   换文件时悄悄改掉行尾，会让源码指纹漂移，也会让 git diff 变得不可读。
     if variant == "new":
         shutil.copyfile(WORKSPACE / "_ab_new_road.gd", ROAD_SYS)
     else:
-        ROAD_SYS.write_text(old_text, encoding="utf-8")
+        ROAD_SYS.write_bytes(old_text.encode("utf-8"))
 
 
 def run_exterior(godot: Path, fixed_fps: int = 0) -> str:
@@ -197,6 +261,14 @@ def main() -> int:
         default=0,
         help="固定帧步长（如 60）消除同代码重跑的亚像素抖动，让像素比对可归零",
     )
+    ap.add_argument(
+        "--old-ref",
+        default="auto",
+        help=(
+            "重构前的单体 RoadSystem.gd 所在的 commit，"
+            "默认 auto = 自动定位（git 历史里最后一个不含组件符号的版本）"
+        ),
+    )
     args = ap.parse_args()
 
     godot = find_godot()
@@ -206,9 +278,25 @@ def main() -> int:
     out_root.mkdir(parents=True)
 
     # 备份当前（new）RoadSystem.gd，并准备 old 版本
-    new_text = ROAD_SYS.read_text(encoding="utf-8")
-    (WORKSPACE / "_ab_new_road.gd").write_text(new_text, encoding="utf-8")
-    old_text = build_old_source()
+    # ★ 全程按**字节**操作：read_text() 会把 CRLF 归一成 LF，
+    #   还原时磁盘字节就变了（源码指纹漂移 + git diff 不可读）。
+    new_bytes = ROAD_SYS.read_bytes()
+    new_text = new_bytes.decode("utf-8")
+    (WORKSPACE / "_ab_new_road.gd").write_bytes(new_bytes)
+    old_text, old_ref = build_old_source(args.old_ref)
+
+    # ★ 防假绿灯断言：new 与 old 必须是两份不同的代码。
+    #   如果它们一模一样（多半是 old_ref 选错，取到了重构后的版本），
+    #   后面 old vs new 必然逐字节一致 → 判据会给 PASS 的假绿灯。
+    if old_text.strip() == new_text.strip():
+        raise SystemExit(
+            "[FAIL] 取到的 OLD 与当前 NEW 是同一份代码 —— A/B 会退化成 NEW vs NEW，"
+            "必然给出 PASS 的假绿灯。请用 --old-ref 指定重构前的 commit。"
+        )
+    print(
+        "[AB ] OLD=%s（%d 行）  NEW=当前工作区（%d 行）"
+        % (old_ref[:8], len(old_text.splitlines()), len(new_text.splitlines()))
+    )
 
     results = []
     try:
@@ -259,8 +347,8 @@ def main() -> int:
             for e in errs[:3]:
                 print(f"        ! {e.strip()[:120]}")
     finally:
-        # 无论成败都还原成 new
-        ROAD_SYS.write_text(new_text, encoding="utf-8")
+        # 无论成败都还原成 new（按原始字节写回，行尾一个字节都不动）
+        ROAD_SYS.write_bytes(new_bytes)
         (WORKSPACE / "_ab_new_road.gd").unlink(missing_ok=True)
 
     print("\n=========== A/B 汇总 ===========")

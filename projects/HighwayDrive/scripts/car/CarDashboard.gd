@@ -19,12 +19,6 @@ extends CarPart
 ## 本组件只负责"长在台面上"的东西：台面、软包、饰条、分缝线、
 ## 仪表罩座与压条、台面两侧的远端出风口。
 
-# ---------------------------------------------------------------- 布局常量
-## 台面横向缎面特征线的宽度 / 抬升量。
-## 属于仪表台自身的装饰布局（CarDimensions 此刻正被他人并发编辑，暂放本文件）。
-const TRIM_LINE_W := 0.022
-const TRIM_LINE_LIFT := 0.0022
-
 # ---------------------------------------------------------------- 曲面查询
 ## 台面半宽（与建网格时同一条曲线）
 func _dash_half(z: float) -> float:
@@ -119,7 +113,7 @@ func _build_dashboard() -> void:
 	# 台面才会从"一整块平板"变成"被设计过的面板"。
 	var line_z0 := CarDimensions.DASH_SEAM_Z + CarDimensions.DASH_SEAM_W
 	_dash_strip(accent, -CarDimensions.DASH_SEAM_HALF, CarDimensions.DASH_SEAM_HALF,
-		line_z0, line_z0 + TRIM_LINE_W, TRIM_LINE_LIFT)
+		line_z0, line_z0 + CarDimensions.TRIM_LINE_W, CarDimensions.TRIM_LINE_LIFT)
 
 	# 横向分缝线：软包段与硬塑段的交界
 	_dash_strip(seam, -CarDimensions.DASH_SEAM_HALF, CarDimensions.DASH_SEAM_HALF,
