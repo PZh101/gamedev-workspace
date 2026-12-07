@@ -53,20 +53,21 @@ func build(ctx: RoadContext) -> void:
 				if kind != "lake" and ctx.terrain.is_water(base.x, base.z):
 					continue
 				base.y = ctx.terrain.sample_height(base)
-				_place_landmark(kind, base, f["tangent"], rng)
+				_place_landmark(kind, base, f["tangent"], side, rng)
 				placed += 1
 
 	_flush_landmark_parts()
 	DebugLogger.log_msg("沿路地标生成完成：%d 处" % placed)
 
-## 按类型分发到各地标造型
-func _place_landmark(kind: String, center: Vector3, tangent: Vector3, rng: RandomNumberGenerator) -> void:
+## 按类型分发到各地标造型（side：地标在道路哪一侧，+1 右 / -1 左）
+func _place_landmark(kind: String, center: Vector3, tangent: Vector3, side: float,
+		rng: RandomNumberGenerator) -> void:
 	var yaw := atan2(tangent.x, -tangent.z)
 	match kind:
 		"flower_field": _lm_flower_field(center, yaw, rng)
 		"village": _lm_village(center, yaw, rng)
 		"lake": _lm_lake(center, yaw)
-		"snow_peak": _lm_snow_peak(center, yaw, rng)
+		"snow_peak": _lm_snow_peak(center, tangent, side, rng)
 		"autumn_grove": _lm_grove(center, yaw, rng,
 			[Color(0.86, 0.44, 0.12), Color(0.90, 0.66, 0.16), Color(0.70, 0.26, 0.12)])
 		"windmill": _lm_windmill(center, yaw)
@@ -164,16 +165,32 @@ func _lm_lake(center: Vector3, yaw: float) -> void:
 		_lm_cyl("lm_reed", 0.04, 0.08, 1.8, 4, Color(0.55, 0.60, 0.28),
 			_lm_xf(center, yaw, Vector3(cos(a) * 33.0, 0.9, sin(a) * 33.0)))
 
-## 雪山：两三座锥形山峰 + 雪顶
-func _lm_snow_peak(center: Vector3, yaw: float, rng: RandomNumberGenerator) -> void:
+## 雪山：三座锥形山峰 + 雪顶。
+## ## 为什么只向远离道路的一侧展开
+## 旧版三座山沿横向 ±70m 排开、坡脚半径 36–64m，山脚会直接盖住整条路面；
+## 车辆又被限制在路面内，看起来就是"撞穿白色雪山"。
+## 现在三座山沿**路的方向**错开，横向只向路外侧错开：
+## 最近一座的坡脚内缘也至少离路缘 6m，车辆永远碰不到山体。
+## 横向/纵向偏移直接用世界方向（路法线 / 切线）算，不走 _lm_xf 的局部轴：
+## Basis 绕 Y 的旋转轴与道路法线并不重合，按局部 X 外推会斜着压到路面。
+func _lm_snow_peak(center: Vector3, tangent: Vector3, side: float,
+		rng: RandomNumberGenerator) -> void:
+	var outward := Vector3(-tangent.z, 0.0, tangent.x) * side
 	for k in range(3):
-		var local := Vector3((k - 1) * 70.0, 0.0, -60.0 - rng.randf_range(0.0, 60.0))
-		var h := rng.randf_range(45.0, 80.0)
-		var r := h * 0.8
-		_lm_cyl("lm_snow", 0.0, r, h, 8, Color(0.88, 0.92, 0.96),
-			_lm_xf(center, yaw, local + Vector3(0.0, h * 0.5, 0.0)))
-		_lm_cyl("lm_snowcap", 0.0, r * 0.35, h * 0.28, 8, Color(0.98, 0.99, 1.0),
-			_lm_xf(center, yaw, local + Vector3(0.0, h * 0.86, 0.0)))
+		# 高度按 5m 取整：网格缓存按 key 复用，同一 key 必须真的是同一尺寸，
+		# 否则坡脚半径与按键算出的避让距离对不上（旧代码三种山其实共用第一个尺寸）
+		var h := 45.0 + 5.0 * float(rng.randi_range(0, 6))
+		var r := h * 0.62
+		var key := "lm_snow_%d" % int(h)
+		var along := (float(k) - 1.0) * (r * 1.4 + 20.0) + rng.randf_range(-8.0, 8.0)
+		# 坡脚内缘 = 地标中心 + 6 + k×10（米），地标中心本身离路缘 ≥ lat_min(18m)
+		var out := r + 6.0 + float(k) * 10.0
+		var pos := center + outward * out + tangent * along
+		var b := Basis(Vector3.UP, atan2(tangent.x, -tangent.z))
+		_lm_cyl(key, 0.0, r, h, 8, Color(0.88, 0.92, 0.96),
+			Transform3D(b, pos + Vector3(0.0, h * 0.5, 0.0)))
+		_lm_cyl("lm_snowcap_%d" % int(h), 0.0, r * 0.35, h * 0.28, 8,
+			Color(0.98, 0.99, 1.0), Transform3D(b, pos + Vector3(0.0, h * 0.86, 0.0)))
 
 ## 秋林：树干 + 暖色树冠
 func _lm_grove(center: Vector3, yaw: float, rng: RandomNumberGenerator, colors: Array) -> void:

@@ -71,6 +71,7 @@
     "dash_line_width": 0.18,
     "center_line_width": 0.15,
     "center_line_gap": 0.15,
+    "center_line_dashed": true,
     "shoulder_skirt_depth": 1.5
   },
   "terrain": {

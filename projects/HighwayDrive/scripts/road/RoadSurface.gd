@@ -125,7 +125,8 @@ func _build_skirt(ctx: RoadContext, half: float, drop: float) -> ArrayMesh:
 ##
 ## ## 车道布局（road.lanes 决定）
 ##   两侧白实线        路缘线（永远存在）
-##   中央双黄实线      分隔对向车流（两条平行实线，间距 center_line_gap）
+##   中央双黄线        分隔对向车流（两条平行线，间距 center_line_gap；
+##                     实线/虚线由 road.center_line_dashed 决定）
 ##   车道分界白虚线    四车道时在 ±路宽/4，把同向两条车道分开
 func build_markings(ctx: RoadContext) -> void:
 	var n := ctx.points().size()
@@ -152,14 +153,19 @@ func build_markings(ctx: RoadContext) -> void:
 			_append_dashed_line(white_v, white_i, ctx, side * divider, dash_width, line_offset, dash_step)
 	_add_marking_mesh("RoadMarkings", white_v, white_i, Color(0.95, 0.95, 0.92))
 
-	# ---- 黄色：中央双实线 ----
+	# ---- 黄色：中央双黄线（默认虚线，可配置切回实线） ----
 	var c_width := float(ConfigManager.get_value("road", "center_line_width", 0.15))
 	var c_gap := float(ConfigManager.get_value("road", "center_line_gap", 0.15))
 	var c_off := (c_width + c_gap) * 0.5
+	var c_dashed := bool(ConfigManager.get_value("road", "center_line_dashed", true))
 	var yellow_v := PackedVector3Array()
 	var yellow_i := PackedInt32Array()
 	for side: float in [-1.0, 1.0]:
-		_append_solid_line(yellow_v, yellow_i, ctx, side * c_off, c_width, line_offset)
+		if c_dashed:
+			_append_dashed_line(yellow_v, yellow_i, ctx, side * c_off, c_width,
+				line_offset, dash_step)
+		else:
+			_append_solid_line(yellow_v, yellow_i, ctx, side * c_off, c_width, line_offset)
 	_add_marking_mesh("RoadCenterLines", yellow_v, yellow_i, Color(0.93, 0.78, 0.16))
 
 ## 沿某个横向偏移铺一条实线（闭环连续三角带）
