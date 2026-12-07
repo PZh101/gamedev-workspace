@@ -82,12 +82,14 @@ static func _card_margins(sb: StyleBoxFlat) -> void:
 static func panel_style() -> StyleBoxFlat:
 	return flat(COL_PANEL_BG, COL_PANEL_BORDER, 14, 1, 48.0, 36.0)
 
-## 统一按钮外观：样式盒 + 字号 + 字色，并允许键盘聚焦
+## 统一按钮外观：样式盒 + 字号 + 字色，并允许键盘聚焦；
+## 同时在此一处挂全局 UI 音效（点击 / 悬停），主菜单与游戏内弹层按钮都走这里。
 static func style_button(btn: Button, font_size: int = 22, primary := false) -> Button:
 	var styles: Dictionary = primary_button_styles() if primary else button_styles()
 	for key: String in styles:
 		btn.add_theme_stylebox_override(key, styles[key])
 	btn.add_theme_font_size_override("font_size", font_size)
+	btn.pressed.connect(func() -> void: AudioManager.play_ui("click"))
 	if primary:
 		for key in ["font_color", "font_hover_color", "font_pressed_color",
 				"font_focus_color", "font_hover_pressed_color"]:

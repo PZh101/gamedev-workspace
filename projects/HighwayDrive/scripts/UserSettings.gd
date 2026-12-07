@@ -1,5 +1,5 @@
 extends Node
-## 用户设置（autoload）：显示模式 / 垂直同步 / 窗口尺寸。
+## 用户设置（autoload）：显示模式 / 垂直同步 / 窗口尺寸 / 音量。
 ## 即时生效，并持久化到 user://settings.json。
 
 const SAVE_PATH := "user://settings.json"
@@ -12,10 +12,25 @@ const WINDOW_SIZES := [
 var display_mode := 0        # 0=窗口 1=全屏 2=无边框全屏
 var vsync_enabled := true
 var window_size_index := 0   # WINDOW_SIZES 下标，仅窗口模式生效
+var master_volume := 0.8     # 主音量（0~1），加载后广播给 AudioManager
+
+signal master_volume_changed(value: float)
 
 func _ready() -> void:
 	_load()
 	_apply_all()
+
+func set_master_volume(value: float) -> void:
+	master_volume = clampf(value, 0.0, 1.0)
+	_apply_master_volume()
+	_save()
+	master_volume_changed.emit(master_volume)
+
+func _apply_master_volume() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	if bus >= 0:
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(master_volume, 0.0001)))
+		AudioServer.set_bus_mute(bus, master_volume <= 0.001)
 
 func set_display_mode(mode: int) -> void:
 	display_mode = clampi(mode, 0, 2)
@@ -37,13 +52,16 @@ func reset_to_defaults() -> void:
 	display_mode = 0
 	vsync_enabled = true
 	window_size_index = 0
+	master_volume = 0.8
 	_apply_all()
 	_save()
+	master_volume_changed.emit(master_volume)
 
 func _apply_all() -> void:
 	_apply_display_mode()
 	_apply_vsync()
 	_apply_window_size()
+	_apply_master_volume()
 
 func _apply_display_mode() -> void:
 	match display_mode:
@@ -68,6 +86,7 @@ func _save() -> void:
 		"display_mode": display_mode,
 		"vsync_enabled": vsync_enabled,
 		"window_size_index": window_size_index,
+		"master_volume": master_volume,
 	}, "\t"))
 	file.close()
 
@@ -87,3 +106,4 @@ func _load() -> void:
 	display_mode = clampi(int(data.get("display_mode", 0)), 0, 2)
 	vsync_enabled = bool(data.get("vsync_enabled", true))
 	window_size_index = clampi(int(data.get("window_size_index", 0)), 0, WINDOW_SIZES.size() - 1)
+	master_volume = clampf(float(data.get("master_volume", 0.8)), 0.0, 1.0)

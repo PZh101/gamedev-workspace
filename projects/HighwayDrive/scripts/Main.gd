@@ -33,6 +33,13 @@ func _ready() -> void:
 	_vehicle.distance_changed.connect(LevelManager.update_distance)
 	_vehicle.steer_changed.connect(_cockpit.set_steer_visual)
 	_vehicle.state_changed.connect(_cockpit.set_vehicle_state)
+	_vehicle.state_changed.connect(_on_vehicle_state_changed)
+	_vehicle.surface_changed.connect(_on_surface_changed)
+	# 环境音：进驾驶场景开风声（常驻低音量），返回主菜单时由 MainMenu 关闭。
+	# 雨声必须显式归零：重开一局时若上一局停在湿滑路段，不重置会一直残留
+	# （起始地表是干燥的，surface_changed 不会补发一次"干"）。
+	AudioManager.set_ambient("wind", 0.5)
+	AudioManager.set_ambient("rain", 0.0)
 	LevelManager.progress_changed.connect(_on_progress_changed)
 	LevelManager.level_completed.connect(_on_level_completed)
 	_build_progress_label()
@@ -302,6 +309,16 @@ func _on_scenery_distance(distance: float) -> void:
 func _on_progress_changed(text: String, _ratio: float) -> void:
 	_progress_label.text = text
 
+## 护栏刮蹭音效：只在进入刮蹭态（state=1）时播一次，脱离护栏不响
+func _on_vehicle_state_changed(state: int) -> void:
+	if state == 1:
+		AudioManager.play_impact(1.0)
+
+## 地表状态切换音效表现：湿（过水）淡入雨声；雪路风声略降，避免与打滑反馈抢注意力
+func _on_surface_changed(kind: int) -> void:
+	AudioManager.set_ambient("rain", 1.0 if kind == 1 else 0.0)
+	AudioManager.set_ambient("wind", 0.5 if kind != 2 else 0.3)
+
 func _fmt_num(v: float) -> String:
 	if v < 10000.0:
 		return "%.0f" % v
@@ -345,6 +362,8 @@ func _restart() -> void:
 func _go_main_menu() -> void:
 	get_tree().paused = false
 	LevelManager.current = {}
+	AudioManager.set_ambient("wind", 0.0)
+	AudioManager.set_ambient("rain", 0.0)
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
 ## 通用弹层：半透明遮罩 + 面板 + 标题 + 按钮组（暂停态下可用）

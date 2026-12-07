@@ -34,6 +34,7 @@ var _cluster: InstrumentCluster
 var _steering: SteeringWheel
 var _ar_hud: ArHud
 var _mirrors: MirrorRig
+var _engine_audio: EngineAudio
 ## 中控屏由 CarBody 装配（它在车体坐标系里），这里只持引用做文字转发。
 var _center_stack: CarCenterStack
 # 屏幕文案缓存：Main 可能在 _build_cockpit 之前就推来第一条天气，
@@ -83,6 +84,7 @@ func _build_cockpit() -> void:
 	_mirrors.set_update_interval(
 		CockpitConfig.integer("camera", "mirror_update_interval", 3)
 	)
+	_engine_audio = _attach(EngineAudio.new(), "EngineAudio") as EngineAudio
 
 ## 挂一个座舱组件到车辆根节点并完成装配。
 ## 组件自己创建子网格，不碰父节点——避免 "Parent node is busy setting up children"。
@@ -106,6 +108,8 @@ func set_steer_visual(steer_angle: float) -> void:
 func set_speed_reading(speed: float) -> void:
 	if _cluster != null:
 		_cluster.set_speed(speed)
+	if _engine_audio != null:
+		_engine_audio.set_speed_reading(speed)
 
 func set_odometer_reading(distance: float) -> void:
 	if _cluster != null:

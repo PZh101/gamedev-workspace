@@ -95,6 +95,7 @@ func _make_level_card(parent: Container, level: Dictionary) -> Button:
 	desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(desc_label)
 
+	btn.pressed.connect(func() -> void: AudioManager.play_ui("click"))
 	btn.pressed.connect(func() -> void: level_selected.emit(level))
 	parent.add_child(btn)
 	return btn

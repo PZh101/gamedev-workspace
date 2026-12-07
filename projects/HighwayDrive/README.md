@@ -101,6 +101,14 @@
 | cockpit | `ar_hud_bar_width` / `ar_hud_bar_height` / `ar_hud_bar_y` / `ar_hud_bar_base_alpha` | 进度条长度 / 高度 / 相对文字的纵向偏移 / 深色底槽不透明度（底槽保证在红色引擎盖或亮路面上都有对比） |
 | cockpit | `ar_hud_color_accel` / `ar_hud_color_decel` | 加速（青绿，与红色引擎盖互补）/ 减速（琥珀黄，靠高明度与红色拉开）提示色 |
 | debug | `enabled` | 是否输出调试日志 |
+| audio | `enabled` / `master_volume` | 音效总开关 / 主音量兜底值（游戏设置页的滑条优先，存于 `user://settings.json`） |
+| audio | `sfx_volume` / `ambient_volume` / `ui_volume` | 音效 / 环境音 / UI 音量（0~1，各自独立总线） |
+| audio | `engine_volume` / `engine_pitch_min` / `engine_pitch_max` | 引擎声音量 / 音调随速度变化的上下限 |
+| audio | `engine_lowpass_hz` / `engine_eq_db` | 引擎专用总线的低通截止频率 / 六段均衡增益（32/100/320/1k/3.2k/10k Hz，dB），用于压高频"哒哒"感、抬低频 |
+
+音效素材全部为 **CC0**，来源与逐条授权记录见 `assets/audio/LICENSES.md`；
+`scripts/AudioManager.gd` 为 autoload 单例（UI 点击音在 `MenuUI.style_button` 一处统一挂接，
+护栏撞击音监听 `state_changed`，环境音风/雨监听 `surface_changed` 与场景切换）。
 
 `config/location_names.csv` 是**单列**地名表（表头 + 71 行），供路牌文案使用。它必须配套一份
 `config/location_names.csv.import`，内容声明 `importer="keep"` —— 让 Godot 原样保留该文件，
@@ -159,6 +167,7 @@ scripts/
     SteeringWheel.gd      方向盘 + 转向柱
     ArHud.gd              挡风玻璃 AR 抬头提示（迟滞与淡入淡出状态机全封装在此）
     MirrorRig.gd          后视镜组：车内镜 + 左右侧镜，副视口降频轮询
+    EngineAudio.gd        引擎声组件：监听速度信号映射音量与音调，静止淡出静音
   road/                   道路生成层
     RoadConstants.gd      道路沿线植被的外观规格（唯一数据源）
     RoadContext.gd        道路生成的共享上下文（纯数据：路基采样点 / 路宽 / 风景带 / 地形引用）

@@ -7,6 +7,8 @@ signal back_requested
 var _display_opt: OptionButton
 var _size_opt: OptionButton
 var _vsync_check: CheckButton
+var _volume_slider: HSlider
+var _volume_value: Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -60,6 +62,29 @@ func _ready() -> void:
 	_vsync_check.toggled.connect(func(on: bool) -> void: UserSettings.set_vsync(on))
 	_add_row(vbox, "垂直同步", _vsync_check)
 
+	# 主音量（即时生效，拖动即听见变化）
+	var volume_row := HBoxContainer.new()
+	volume_row.add_theme_constant_override("separation", 18)
+	var volume_lbl := MenuUI.style_label(Label.new(), 22)
+	volume_lbl.text = "主音量"
+	volume_lbl.custom_minimum_size = Vector2(160.0, 0.0)
+	volume_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	volume_row.add_child(volume_lbl)
+	_volume_slider = HSlider.new()
+	_volume_slider.min_value = 0.0
+	_volume_slider.max_value = 1.0
+	_volume_slider.step = 0.05
+	_volume_slider.custom_minimum_size = Vector2(260.0, 40.0)
+	_volume_slider.value_changed.connect(func(value: float) -> void:
+		UserSettings.set_master_volume(value)
+		_update_volume_label(value))
+	volume_row.add_child(_volume_slider)
+	_volume_value = MenuUI.style_label(Label.new(), 20, MenuUI.COL_TEXT_DIM)
+	_volume_value.custom_minimum_size = Vector2(64.0, 0.0)
+	_volume_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	volume_row.add_child(_volume_value)
+	vbox.add_child(volume_row)
+
 	# 恢复默认
 	var reset_row := HBoxContainer.new()
 	reset_row.alignment = BoxContainer.ALIGNMENT_END
@@ -91,6 +116,11 @@ func _refresh() -> void:
 	_size_opt.select(UserSettings.window_size_index)
 	_size_opt.disabled = UserSettings.display_mode != 0
 	_vsync_check.button_pressed = UserSettings.vsync_enabled
+	_volume_slider.set_value_no_signal(UserSettings.master_volume)
+	_update_volume_label(UserSettings.master_volume)
+
+func _update_volume_label(value: float) -> void:
+	_volume_value.text = "%d%%" % int(round(value * 100.0))
 
 func _add_row(parent: VBoxContainer, label_text: String, control: Control) -> void:
 	var row := HBoxContainer.new()

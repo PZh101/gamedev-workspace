@@ -23,6 +23,7 @@ ConfigManager="*res://scripts/ConfigManager.gd"
 LevelManager="*res://scripts/LevelManager.gd"
 DebugLogger="*res://scripts/DebugLogger.gd"
 UserSettings="*res://scripts/UserSettings.gd"
+AudioManager="*res://scripts/AudioManager.gd"
 
 [display]
 

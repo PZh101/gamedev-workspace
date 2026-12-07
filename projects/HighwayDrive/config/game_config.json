@@ -768,6 +768,18 @@
       6.0
     ]
   },
+  "audio": {
+    "enabled": true,
+    "master_volume": 0.8,
+    "sfx_volume": 0.9,
+    "ambient_volume": 0.35,
+    "ui_volume": 0.7,
+    "engine_volume": 0.85,
+    "engine_pitch_min": 0.8,
+    "engine_pitch_max": 1.6,
+    "engine_lowpass_hz": 4500.0,
+    "engine_eq_db": [3.0, 2.0, 1.0, 0.0, -1.0, -2.0]
+  },
   "debug": {
     "enabled": false
   }
