@@ -9,10 +9,15 @@
     "steer_return_rate": 2.5,
     "slope_gravity": 6.0,
     "coast_drag": 0.6,
-    "coast_drag_speed_coef": 0.015
+    "coast_drag_speed_coef": 0.015,
+    "low_speed_steer_floor": 2.0
   },
   "boundary": {
     "wall_friction_decel": 30.0
+  },
+  "surface": {
+    "grip_water": 0.55,
+    "grip_snow": 0.65
   },
   "tuning_shop": {
     "engines": {
@@ -52,7 +57,8 @@
     }
   },
   "road": {
-    "width": 12.0,
+    "width": 14.4,
+    "lanes": 4,
     "radius": 2000.0,
     "curvature_amplitude": 0.005,
     "sample_count": 400,
@@ -62,7 +68,10 @@
     "edge_line_width": 0.28,
     "edge_line_offset": 0.05,
     "edge_line_inset": 0.2,
-    "dash_line_width": 0.18
+    "dash_line_width": 0.18,
+    "center_line_width": 0.15,
+    "center_line_gap": 0.15,
+    "shoulder_skirt_depth": 1.5
   },
   "terrain": {
     "cell_size": 20.0,
@@ -80,7 +89,7 @@
     "noise_seed": 74321,
     "distance_field_step": 48.0,
     "river_bank_width": 80.0,
-    "water_depth": 2.0,
+    "water_surface_lift": 0.12,
     "grass_colors": [
       [
         0.3,
@@ -166,6 +175,21 @@
   "bridge": {
     "height_threshold": 6.0,
     "pylon_spacing": 24.0
+  },
+  "tunnel": {
+    "count": 2,
+    "placement_threshold": 9.0,
+    "target_length": 220.0,
+    "min_length": 60.0,
+    "min_bury": 5.0,
+    "separation": 700.0,
+    "mound_half_width": 46.0,
+    "mound_lift": 1.5,
+    "wall_margin": 0.9,
+    "arch_height": 5.5,
+    "portal_scale": 1.22,
+    "portal_depth": 1.4,
+    "light_spacing": 25.0
   },
   "levels": [
     {
@@ -707,6 +731,10 @@
     ],
     "near": 0.2,
     "far": 3000.0,
+    "fov": 78.0,
+    "chase_offset": [0.0, 2.8, 5.5],
+    "chase_look_height": 1.0,
+    "switch_blend": 0.3,
     "mirror_update_interval": 1,
     "mirror_viewport_size": [
       256,

@@ -16,6 +16,7 @@ extends Node3D
 ##   · 共享路基上下文      → RoadContext
 ##   · 路面 + 标线 + 纵断面 → RoadSurface
 ##   · 桥梁                → RoadBridges
+##   · 山体隧道            → RoadTunnels
 ##   · 树木 + 草花散布      → RoadVegetation
 ##   · 地标                → RoadLandmarks
 ##   · 路牌 + 地名表        → RoadSigns / RoadLocationNames
@@ -35,6 +36,7 @@ const ScenicRouteScript := preload("res://scripts/ScenicRoute.gd")
 # ---- 装配出来的组件 ----
 var _surface: RoadSurface
 var _bridges: RoadBridges
+var _tunnels: RoadTunnels
 var _vegetation: RoadVegetation
 var _landmarks: RoadLandmarks
 var _signs: RoadSigns
@@ -84,6 +86,7 @@ func generate() -> void:
 	await get_tree().process_frame
 	_landmarks.build(_ctx)
 	_bridges.build(_ctx)
+	_tunnels.build(_ctx)
 	_signs.build(_ctx)
 	_set_progress(0.98, "安置地标")
 	await get_tree().process_frame
@@ -101,6 +104,10 @@ func _assemble_parts() -> void:
 	_bridges = RoadBridges.new()
 	_bridges.name = "RoadBridges"
 	add_child(_bridges)
+
+	_tunnels = RoadTunnels.new()
+	_tunnels.name = "RoadTunnels"
+	add_child(_tunnels)
 
 	_vegetation = RoadVegetation.new()
 	_vegetation.name = "RoadVegetation"
@@ -163,6 +170,14 @@ func get_scenery_weather(distance: float) -> Dictionary:
 
 func get_road_width() -> float:
 	return _road_width
+
+## 地形系统实例（供 RoadSurfaceState 查水面；未生成时为 null）
+func get_terrain():
+	return _terrain
+
+## 沿路风景带实例（供 RoadSurfaceState 查雪段；未启用时为 null）
+func get_route():
+	return _route
 
 ## 供 TerrainSystem 等模块读取道路采样点
 func get_baked_points() -> PackedVector3Array:

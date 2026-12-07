@@ -1,5 +1,5 @@
-extends Camera3D
-## 驾驶舱相机 + 座舱配件装配器。
+extends Node3D
+## 座舱配件装配器 + 双视角相机架宿主。
 ##
 ## ## 建模思路（重要）：**先造一台完整、紧凑的汽车（CarBody），再把相机放到驾驶位**。
 ## 车身、座舱、仪表台、仪表组、方向盘、后视镜全部按同一套车身坐标摆布，
@@ -7,13 +7,16 @@ extends Camera3D
 ## 左舵：驾驶员眼点在车身左侧（x 为负），仪表台整体向副驾侧（右）展开。
 ##
 ## ## 本文件只做两件事
-## 1. **装配**：把整车（CarBody）与四个座舱组件按顺序装到车辆根节点上；
+## 1. **装配**：把相机架（VehicleCameraRig：驾驶舱/追尾双视角）与
+##    整车（CarBody）、四个座舱组件按顺序装到车辆根节点上；
 ## 2. **转发**：把 Main.gd 连过来的信号转给对应组件。
 ##
+## 相机的机位、视角切换、cull_mask 全部在 VehicleCameraRig 里；
 ## 具体的建模代码都在 `scripts/cockpit/` 下按职责拆开了：
 ##   CockpitDimensions  座舱配件尺寸的唯一数据源
 ##   CockpitConfig      config 读取与类型转换
 ##   CockpitPart        组件基类
+##   VehicleCameraRig   双视角相机架（C 键切换驾驶舱/追尾全景）
 ##   InstrumentCluster  仪表组（指针表盘 + 数字屏）
 ##   SteeringWheel      方向盘 + 转向柱
 ##   ArHud              挡风玻璃 AR 抬头提示
@@ -24,6 +27,7 @@ extends Camera3D
 
 var _vehicle: Node3D
 var _cockpit_scale: float = 1.0
+var _rig: VehicleCameraRig
 
 # 座舱组件
 var _cluster: InstrumentCluster
@@ -41,23 +45,25 @@ func _ready() -> void:
 	_vehicle = get_parent() as Node3D
 	_cockpit_scale = float(ConfigManager.get_value("cockpit", "scale", 1.0))
 
-	# 相机：落到驾驶位眼点（左舵 → 偏车身左侧）
-	var eye := CockpitConfig.vec3(
-		"cockpit", "driver_eye_position", CarDimensions.EYE_POS
-	)
-	position = eye
+	# 场景里本节点带旧相机机位偏移（position 0,0.25,0）——旧版由脚本用眼点
+	# 覆盖掉；现在相机由 rig 按眼点摆放，这里必须清零本地偏移，
+	# 否则两台相机整体被抬高 25cm。旋转（-0.03 俯仰）保留，由 rig 继承。
+	position = Vector3.ZERO
 
-	cull_mask = CarDimensions.WORLD_RENDER_LAYER | CarDimensions.COCKPIT_RENDER_LAYER
-	# 驾驶舱最近几何约 0.3m，near 从默认 0.05 抬到 0.2 可显著改善 far=3000m 时的
-	# 深度缓冲精度，减少远处路面标线的 z-fighting 与闪烁
-	near = CockpitConfig.number("camera", "near", 0.2)
-	far = CockpitConfig.number("camera", "far", 3000.0)
-	make_current()
+	# 相机架：两台相机（驾驶舱 / 追尾全景），默认进驾驶舱视角。
+	# 相机作为本节点子节点，自动继承车辆的位移、转向与俯仰。
+	_rig = VehicleCameraRig.new()
+	_rig.name = "VehicleCameraRig"
+	add_child(_rig)
 
 	# 整车 + 座舱配件：注意此刻正在父节点（车辆）的子节点 setup 过程中，
 	# 此时给父节点 add_child 会被引擎拒绝（"Parent node is busy setting up children"），
 	# 必须延迟一帧。
 	call_deferred("_build_cockpit")
+
+## 当前是否为追尾全景视角（外部查询用）
+func is_chase_view() -> bool:
+	return _rig != null and _rig.is_chase_view()
 
 ## 构建整台车 + 座舱内配件：车身 → 仪表组 → 方向盘 → AR 提示 → 后视镜
 func _build_cockpit() -> void:

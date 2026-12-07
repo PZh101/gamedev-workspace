@@ -43,6 +43,12 @@ var _palette: TerrainPalette
 var _mesh: TerrainMeshBuilder
 var _water: TerrainWaterBuilder
 
+## 每帧推进水面波纹动画（shader 时间参数；水面未生成时静默跳过）
+func _process(delta: float) -> void:
+	if _water != null and _water.shader_material != null:
+		var t := float(Time.get_ticks_msec()) * 0.001
+		_water.shader_material.set_shader_parameter("time", t)
+
 ## 生成入口（协程）：chunk_rows > 0 时把最重的地形网格按行分块摊到多帧，
 ## 避免进入关卡时一帧内同步生成全部世界造成明显冻结。
 func generate(road: Node3D, route = null, chunk_rows := 0) -> void:

@@ -24,6 +24,7 @@ func _ready() -> void:
 	await _road.generate()
 	_close_loading_page()
 	_vehicle.initialize(_road)
+	_wire_wheel_effects()
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
 	_vehicle.parking_changed.connect(_hud.on_parking_changed)
 	_vehicle.speed_changed.connect(_cockpit.set_speed_reading)
@@ -47,6 +48,13 @@ func _ready() -> void:
 	# 车身外观检查：-- --exterior-shot 从车外环绕拍若干张，用于验证"整台车"的完整性
 	if OS.get_cmdline_user_args().has("--exterior-shot"):
 		_capture_exterior_shots()
+
+## 轮下特效装配：挂在 Vehicle 下，监听地表状态与速度信号
+func _wire_wheel_effects() -> void:
+	var effects := WheelEffects.new()
+	effects.name = "WheelEffects"
+	_vehicle.add_child(effects)
+	effects.connect_vehicle(_vehicle)
 
 ## 调试截图：验证驾驶舱 AR 抬头提示的三种状态（仅 --ar-shot 参数时启用）
 func _capture_ar_shots() -> void:
