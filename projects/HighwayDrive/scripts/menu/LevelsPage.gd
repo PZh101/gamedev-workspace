@@ -1,6 +1,6 @@
 class_name LevelsPage
 extends Control
-## 二级页：关卡选择。关卡卡片来自 config/game_config.json 的 levels 段，另含"自由驾驶"。
+## 二级页：关卡选择。关卡卡片来自 config/game_config.json 的 levels 段，另含"无尽公路"。
 
 signal level_selected(level: Dictionary)
 signal back_requested
@@ -43,7 +43,7 @@ func _ready() -> void:
 
 	var levels: Array = ConfigManager.get_section("levels", [])
 	if levels.is_empty():
-		push_warning("LevelsPage: 配置中未找到 levels 段，仅提供自由驾驶")
+		push_warning("LevelsPage: 配置中未找到 levels 段，仅提供无尽公路")
 	var cards: Array[Button] = []
 	for level: Dictionary in levels:
 		cards.append(_make_level_card(vbox, level))
@@ -83,11 +83,11 @@ func _make_level_card(parent: Container, level: Dictionary) -> Button:
 	btn.add_child(inner)
 
 	var name_label := MenuUI.style_label(Label.new(), 28)
-	name_label.text = "自由驾驶" if is_free else str(level.get("name", "未命名"))
+	name_label.text = "无尽公路" if is_free else str(level.get("name", "未命名"))
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(name_label)
 
-	var desc := "无通关目标，可任意车速沿途欣赏风景" if is_free \
+	var desc := "无目标无尽行驶 · 无油耗与服务区 · 撞护栏按车速掉健康，归零结束" if is_free \
 		else "%s　·　目标 %s%s" % [str(level.get("desc", "")),
 			_fmt_goal(float(level.get("goal_value", 0.0))), str(level.get("unit", ""))]
 	var desc_label := MenuUI.style_label(Label.new(), 19, MenuUI.COL_TEXT_DIM)

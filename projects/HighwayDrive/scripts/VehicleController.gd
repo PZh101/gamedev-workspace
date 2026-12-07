@@ -38,8 +38,14 @@ var _steer_rate: float = 1.5
 var _steer_return_rate: float = 2.5
 var _wall_decel: float = 30.0
 var _low_speed_steer_floor: float = 2.0  # 贴墙低速脱困：BOUNDARY_HIT 时转向计算的最低等效速度
+# 倒车：刹停后继续按住刹车/↓ 即向后加速，速度上限与加速度走配置
+var _reverse_enabled: bool = true
+var _reverse_max_speed: float = 8.0
+var _reverse_accel: float = 6.0
 var _surface_state: RoadSurfaceState  # 地表状态查询（干/湿/雪 + 抓地系数）
 var _last_surface_kind: int = 0
+# 设施停车区（观景点 / 服务区）：判定圈内护栏让开，允许驶离路面停车
+var _access_zones: Array = []
 var _pitch: float = 0.0
 var _slope_gravity: float = 6.0
 
@@ -49,8 +55,17 @@ var _throttle_taper: float = 0.85       # 高速功率衰减
 var _brake_rate: float = 22.0           # 满刹车减速度 m/s²
 var _coast_drag: float = 0.6            # 滑行滚动阻力 m/s²
 var _coast_drag_speed_coef: float = 0.015  # 风阻系数（随速度线性增长）
+# 外部动力缩放（燃油耗尽时的跛行模式）：只影响油门功率，不改变极速与滑行阻力
+var _power_scale: float = 1.0
 
 func _ready() -> void:
+	_load_base_config()
+	_load_tuning()
+	_apply_power_overrides()
+	# 设置页改动力参数后立即刷新，不用重新开始
+	DrivingSettings.changed.connect(_on_driving_settings_changed)
+
+func _load_base_config() -> void:
 	_base_speed = ConfigManager.get_value("vehicle", "base_speed", 30.0)
 	_initial_speed = ConfigManager.get_value("vehicle", "initial_speed", 0.0)
 	_wheelbase = ConfigManager.get_value("vehicle", "wheelbase", 2.7)
@@ -60,10 +75,35 @@ func _ready() -> void:
 	_steer_return_rate = ConfigManager.get_value("vehicle", "steer_return_rate", 2.5)
 	_wall_decel = ConfigManager.get_value("boundary", "wall_friction_decel", 30.0)
 	_low_speed_steer_floor = ConfigManager.get_value("vehicle", "low_speed_steer_floor", 2.0)
+	_reverse_enabled = bool(ConfigManager.get_value("vehicle", "reverse_enabled", true))
+	_reverse_max_speed = ConfigManager.get_value("vehicle", "reverse_max_speed", 8.0)
+	_reverse_accel = ConfigManager.get_value("vehicle", "reverse_accel", 6.0)
 	_slope_gravity = ConfigManager.get_value("vehicle", "slope_gravity", 6.0)
 	_coast_drag = ConfigManager.get_value("vehicle", "coast_drag", 0.6)
 	_coast_drag_speed_coef = ConfigManager.get_value("vehicle", "coast_drag_speed_coef", 0.015)
+
+## 用户设置里对动力总成的覆盖（优先于 tuning_shop 的装备参数）
+func _apply_power_overrides() -> void:
+	var tr: Variant = DrivingSettings.get_override("vehicle", "throttle_rate", null)
+	if tr != null:
+		_throttle_rate = clampf(float(tr), 0.0, 60.0)
+	var br: Variant = DrivingSettings.get_override("vehicle", "brake_rate", null)
+	if br != null:
+		_brake_rate = clampf(float(br), 0.0, 80.0)
+
+## 设置页改动后重新读取全部动力参数（滑块拖动中逐次调用）
+func apply_settings() -> void:
+	_load_base_config()
 	_load_tuning()
+	_apply_power_overrides()
+	# 极速被调低时，当前车速不能超过新上限；禁用倒车时负速度一并归零
+	var min_speed := -_reverse_max_speed if _reverse_enabled else 0.0
+	_speed = clampf(_speed, min_speed, _base_speed)
+	_prev_speed = _speed
+
+func _on_driving_settings_changed(section: String) -> void:
+	if section == "vehicle" or section == "tuning_shop" or section == "all" or section == "reset":
+		apply_settings()
 
 ## 动力总成切换：按 tuning_shop.equipped 的装备 ID 读取发动机/刹车系数。
 ## 后续商城系统购买升级后，只需改写 equipped（或经关卡覆盖注入）即可生效。
@@ -81,10 +121,29 @@ func _load_tuning() -> void:
 		str(equipped.get("engine", "stock")), _throttle_rate,
 		str(equipped.get("brake", "stock")), _brake_rate])
 
+## 外部动力缩放（0.05~1.0）：燃油耗尽时由 FuelSystem 状态驱动为跛行功率，
+## 恢复供油后回到 1.0。只缩放油门功率，不影响刹车、极速上限与滑行阻力。
+func set_power_scale(scale: float) -> void:
+	_power_scale = clampf(scale, 0.05, 1.0)
+
+## 当前车速（m/s）：观景点停车判定与燃油消耗读取
+func get_speed() -> float:
+	return _speed
+
+## 是否拉起驻车制动（停车环视的进入条件之一）
+func is_parked() -> bool:
+	return _parking
+
 func initialize(road: Node3D) -> void:
 	_road = road
 	_surface_state = RoadSurfaceState.new()
 	_surface_state.setup(_road.get_terrain(), _road.get_route())
+	# 设施停车区数据来自道路组件；这些圈内不执行护栏夹回
+	_access_zones = []
+	if _road.has_method("get_viewpoints"):
+		_access_zones.append_array(_road.get_viewpoints())
+	if _road.has_method("get_services"):
+		_access_zones.append_array(_road.get_services())
 	_speed = _initial_speed
 	_prev_speed = _initial_speed
 	_accel = 0.0
@@ -152,23 +211,34 @@ func _update_speed(delta: float) -> void:
 
 	var brake_input := Input.get_action_strength("brake")
 	if brake_input > 0.01:
-		# 刹车：可控减速度，刹停即止（不倒车）
-		_speed = move_toward(_speed, 0.0, _brake_rate * brake_input * delta)
+		if _speed > 0.05:
+			# 刹车：可控减速度刹停
+			_speed = move_toward(_speed, 0.0, _brake_rate * brake_input * delta)
+		else:
+			# 已停稳仍按住刹车 → 倒车：向负速度缓加速，上限 reverse_max_speed
+			# 无尽公路等模式可禁用倒车（reverse_enabled=false），按住刹车只保持静止
+			if not _reverse_enabled:
+				_speed = 0.0
+				return
+			_speed = move_toward(_speed, -_reverse_max_speed,
+				_reverse_accel * brake_input * delta)
 		return
 
 	var throttle_input := Input.get_action_strength("throttle")
 	if throttle_input > 0.01:
 		# 油门：功率随速度提升衰减（模拟发动机功率曲线），极速受 base_speed 限制
 		var speed_ratio := clampf(_speed / _base_speed, 0.0, 1.0)
-		var power := _throttle_rate * (1.0 - _throttle_taper * speed_ratio)
+		var power := _throttle_rate * (1.0 - _throttle_taper * speed_ratio) * _power_scale
 		_speed = minf(_speed + power * throttle_input * delta, _base_speed)
 	else:
 		# 松开油门：无动力，仅靠惯性滑行，受滚动阻力与风阻
 		var drag := _coast_drag + _coast_drag_speed_coef * _speed
 		_speed = move_toward(_speed, 0.0, drag * delta)
 
-	# 坡度重力持续作用（上坡减速、下坡助推）
-	_speed = clampf(_speed - _slope_gravity * sin(_pitch) * delta, 0.0, _base_speed)
+	# 坡度重力持续作用（上坡减速、下坡助推）。
+	# 静止时下限仍锁 0（不溜车）；只在已经倒车时允许负速度，避免坡度把倒车瞬间夹回 0
+	var min_speed := -_reverse_max_speed if (_reverse_enabled and _speed < 0.0) else 0.0
+	_speed = clampf(_speed - _slope_gravity * sin(_pitch) * delta, min_speed, _base_speed)
 
 func _update_steering(delta: float) -> void:
 	var steer_input := Input.get_axis("steer_left", "steer_right")
@@ -187,7 +257,9 @@ func _update_steering(delta: float) -> void:
 	var grip := _surface_state.grip_at(global_position, _distance) if _surface_state != null else 1.0
 	var effective_speed := _speed
 	if _state == State.BOUNDARY_HIT:
-		effective_speed = maxf(_speed, _low_speed_steer_floor)
+		# 脱困保底速度保留方向：倒车时仍用负速度，转向不会反成前进方向
+		var floor_speed := maxf(absf(_speed), _low_speed_steer_floor)
+		effective_speed = floor_speed if _speed >= 0.0 else -floor_speed
 	var yaw_kinematic: float = effective_speed * tan(_max_steer_angle) / _wheelbase
 	var yaw_grip: float = _max_lateral_accel * grip / maxf(effective_speed, 1.0)
 	_yaw += steer_ratio * minf(yaw_kinematic, yaw_grip) * delta
@@ -196,7 +268,8 @@ func _update_steering(delta: float) -> void:
 func _move(delta: float) -> void:
 	var forward := Vector3(sin(_yaw), 0.0, -cos(_yaw))
 	global_position += forward * _speed * delta
-	_distance += _speed * delta
+	# 里程表只累计前进：倒车不倒退里程，避免关卡进度与风景名跟着往回跳
+	_distance += maxf(_speed, 0.0) * delta
 	# 贴合道路高程与坡度（上坡抬头 / 下坡低头）；高程采样同样用移动后的位置
 	var road_info: Dictionary = _road.sample_road(global_position)
 	var p: Vector3 = road_info["point"]
@@ -209,8 +282,10 @@ func _move(delta: float) -> void:
 func _resolve_boundary(delta: float, road_info: Dictionary) -> void:
 	var lateral: float = road_info["lateral"]
 	var limit: float = _road.get_road_width() * 0.5 - CAR_HALF_WIDTH - BOUNDARY_MARGIN
+	# 观景点 / 服务区判定圈内护栏让开：这里就是玩家能开下路面停车的入口
+	var in_access := _inside_access_zone(global_position)
 
-	if absf(lateral) > limit:
+	if absf(lateral) > limit and not in_access:
 		# 护栏物理：只沿法线抵消穿透深度（normal * (lateral - limit·dir)），
 		# 切向滑行分量完整保留——旧版直接传送到"最近采样点 + 法线×limit"，
 		# 会把本帧切向位移一并吞掉，导致贴墙滑行无法累积、车冻结在弯道护栏处。
@@ -221,7 +296,7 @@ func _resolve_boundary(delta: float, road_info: Dictionary) -> void:
 		var penetration: float = absf(lateral) - limit
 		global_position -= normal * (penetration * direction)
 		rotation.y = -_yaw
-		var friction: float = _wall_decel * clampf(_speed / 8.0, 0.0, 1.0)
+		var friction: float = _wall_decel * clampf(absf(_speed) / 8.0, 0.0, 1.0)
 		# 抓地系数同时削弱刮蹭摩擦：湿/雪路面护栏摩擦也更小
 		friction *= _surface_state.grip_at(global_position, _distance) if _surface_state != null else 1.0
 		_speed = move_toward(_speed, 0.0, friction * delta)
@@ -230,7 +305,22 @@ func _resolve_boundary(delta: float, road_info: Dictionary) -> void:
 			state_changed.emit(_state)
 			DebugLogger.log_msg("刮蹭护栏，摩擦减速中")
 	else:
-		if _state == State.BOUNDARY_HIT and absf(lateral) < limit * RECOVERY_RATIO:
+		# 在设施圈内即便横向超出路面，也算合法停车区，直接解除刮蹭态
+		if _state == State.BOUNDARY_HIT \
+				and (absf(lateral) < limit * RECOVERY_RATIO or in_access):
 			_state = State.NORMAL
 			state_changed.emit(_state)
 			DebugLogger.log_msg("脱离护栏")
+
+## 是否正贴着护栏刮蹭（供车损等逻辑层读取）
+func is_boundary_hit() -> bool:
+	return _state == State.BOUNDARY_HIT
+
+## 是否位于设施停车区（观景点 / 服务区）的判定圈内
+func _inside_access_zone(pos: Vector3) -> bool:
+	for zone in _access_zones:
+		var c: Vector3 = zone["center"]
+		var d := Vector2(c.x - pos.x, c.z - pos.z).length()
+		if d <= float(zone["radius"]):
+			return true
+	return false

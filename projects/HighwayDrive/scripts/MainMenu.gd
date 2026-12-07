@@ -3,7 +3,7 @@ extends Control
 ## 样式统一来自 MenuUI，背景为动态夜景公路 shader（MenuBackground）。
 ## Esc 键作为"返回上一级"的全局导航：弹窗 > 二级页 > 首页触发退出确认。
 
-enum Page { HOME, LEVELS, HELP, SETTINGS }
+enum Page { HOME, LEVELS, HELP, SETTINGS, DRIVING }
 
 const MAIN_SCENE := "res://scenes/Main.tscn"
 const VERSION_TEXT := "公路驾驶 v0.2"
@@ -21,14 +21,17 @@ func _ready() -> void:
 	var levels_page := _attach_page(LevelsPage.new())
 	var help_page := _attach_page(HelpPage.new())
 	var settings_page := _attach_page(SettingsPage.new())
+	var driving_page := _attach_page(DrivingSettingsPage.new())
 	_pages[Page.HOME] = _home_root
 	_pages[Page.LEVELS] = levels_page
 	_pages[Page.HELP] = help_page
 	_pages[Page.SETTINGS] = settings_page
+	_pages[Page.DRIVING] = driving_page
 	levels_page.level_selected.connect(_on_level_selected)
 	levels_page.back_requested.connect(_go_home)
 	help_page.back_requested.connect(_go_home)
 	settings_page.back_requested.connect(_go_home)
+	driving_page.close_requested.connect(_go_home)
 	_show_page(Page.HOME, true)
 
 	# 调试用截图工具：godot --path . -- --menu-shot 后自动截取各级页面并退出
@@ -112,6 +115,8 @@ func _build_home_page() -> void:
 	help_btn.pressed.connect(func() -> void: _show_page(Page.HELP))
 	var settings_btn := _make_home_button(menu_box, "游戏设置", 22, 52.0)
 	settings_btn.pressed.connect(func() -> void: _show_page(Page.SETTINGS))
+	var driving_btn := _make_home_button(menu_box, "驾驶设置", 22, 52.0)
+	driving_btn.pressed.connect(func() -> void: _show_page(Page.DRIVING))
 	var quit_btn := _make_home_button(menu_box, "退出游戏", 22, 52.0)
 	quit_btn.pressed.connect(_open_quit_confirm)
 

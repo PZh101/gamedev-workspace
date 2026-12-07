@@ -30,8 +30,9 @@ var _look_height := 1.0
 var _blend := 0.3
 var _is_chase := false
 var _blend_tween: Tween
+var _parked_look: ParkedLookController
 
-## 建两台相机并默认进驾驶舱视角（保持旧版"进游戏就是驾驶位"的行为）
+## 建两台相机并默认进驾驶舱视角（可在设置里改成默认追尾视角）
 func _ready() -> void:
 	_eye = CockpitConfig.vec3("cockpit", "driver_eye_position", CarDimensions.EYE_POS)
 	_chase_offset = CockpitConfig.vec3("camera", "chase_offset", Vector3(0.0, 2.8, 5.5))
@@ -57,14 +58,57 @@ func _ready() -> void:
 	_chase_cam.far = _cockpit_cam.far
 	add_child(_chase_cam)
 
-	_cockpit_cam.make_current()
+	if bool(ConfigManager.get_value("camera", "default_chase", false)):
+		_is_chase = true
+		_chase_cam.transform = _chase_xform()
+		_chase_cam.make_current()
+	else:
+		_cockpit_cam.make_current()
+
+	# 停车环视：独立的外部环绕相机，驻车停稳后右键拖动查看四周
+	_parked_look = ParkedLookController.new()
+	_parked_look.name = "ParkedLook"
+	add_child(_parked_look)
+	_parked_look.setup(self, get_parent().get_parent())
+
+	DrivingSettings.changed.connect(_on_driving_settings_changed)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("camera_switch"):
 		toggle_view()
 
+func _on_driving_settings_changed(section: String) -> void:
+	if section == "camera" or section == "view" or section == "all" or section == "reset":
+		apply_settings()
+
+## 设置页改视角参数：FOV 与追尾机位即时刷新
+func apply_settings() -> void:
+	var fov := float(ConfigManager.get_value("camera", "fov", 78.0))
+	_cockpit_cam.fov = fov
+	_chase_cam.fov = fov
+	_chase_offset = CockpitConfig.vec3("camera", "chase_offset", Vector3(0.0, 2.8, 5.5))
+	_look_height = float(ConfigManager.get_value("camera", "chase_look_height", 1.0))
+	if _is_chase and not _is_blending():
+		_chase_cam.transform = _chase_xform()
+	if _parked_look != null:
+		_parked_look.apply_settings()
+
+func _is_blending() -> bool:
+	return _blend_tween != null and _blend_tween.is_valid()
+
+## 停车环视接管前先停掉视角切换补间，避免结束后把驾驶舱相机抢回来
+func cancel_blend() -> void:
+	if _is_blending():
+		_blend_tween.kill()
+
+## 当前基础视角相机（停车环视结束后交还给它）
+func get_base_camera() -> Camera3D:
+	return _chase_cam if _is_chase else _cockpit_cam
+
 ## 在两个视角间往复切换（过渡中再按会先杀掉旧补间再改向）
 func toggle_view() -> void:
+	if _parked_look != null and _parked_look.is_active():
+		return
 	_is_chase = not _is_chase
 	if _blend_tween != null and _blend_tween.is_valid():
 		_blend_tween.kill()

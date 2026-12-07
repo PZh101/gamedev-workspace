@@ -5,6 +5,14 @@ const CONFIG_PATH := "res://config/game_config.json"
 var _data: Dictionary = {}
 
 func _ready() -> void:
+	_read()
+
+## 重载基础配置（丢弃关卡覆盖与用户覆盖），供恢复默认 / 切换关卡前调用
+func reload() -> void:
+	_data = {}
+	_read()
+
+func _read() -> void:
 	var file := FileAccess.open(CONFIG_PATH, FileAccess.READ)
 	if file == null:
 		push_error("ConfigManager: 无法读取配置文件 %s" % CONFIG_PATH)

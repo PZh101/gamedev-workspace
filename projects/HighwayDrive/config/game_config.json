@@ -10,7 +10,10 @@
     "slope_gravity": 6.0,
     "coast_drag": 0.6,
     "coast_drag_speed_coef": 0.015,
-    "low_speed_steer_floor": 2.0
+    "low_speed_steer_floor": 2.0,
+    "reverse_enabled": true,
+    "reverse_max_speed": 8.0,
+    "reverse_accel": 6.0
   },
   "boundary": {
     "wall_friction_decel": 30.0
@@ -18,6 +21,49 @@
   "surface": {
     "grip_water": 0.55,
     "grip_snow": 0.65
+  },
+  "viewpoints": {
+    "enabled": true,
+    "mileage_fraction": 0.62,
+    "lateral_offset": 14.0,
+    "zone_radius": 20.0,
+    "stop_speed_max": 1.0
+  },
+  "fuel": {
+    "enabled": true,
+    "capacity": 100.0,
+    "base_drain": 0.10,
+    "speed_drain": 0.35,
+    "throttle_drain": 0.55,
+    "drain_scale": 1.0,
+    "refuel_rate": 18.0,
+    "low_threshold": 20.0,
+    "limp_power_scale": 0.25,
+    "service_fraction": 0.22,
+    "service_per_segment": 1,
+    "service_lateral_offset": 11.0,
+    "service_zone_radius": 22.0,
+    "stop_speed_max": 1.0
+  },
+  "damage": {
+    "enabled": false,
+    "max_health": 100.0,
+    "impact_damage_per_mps": 0.5,
+    "scrape_damage_per_mps": 1.2,
+    "min_speed": 2.0
+  },
+  "endless": {
+    "overrides": {
+      "fuel": {
+        "enabled": false
+      },
+      "vehicle": {
+        "reverse_enabled": false
+      },
+      "damage": {
+        "enabled": true
+      }
+    }
   },
   "tuning_shop": {
     "engines": {
@@ -72,7 +118,8 @@
     "center_line_width": 0.15,
     "center_line_gap": 0.15,
     "center_line_dashed": true,
-    "shoulder_skirt_depth": 1.5
+    "shoulder_skirt_depth": 1.5,
+    "arrow_spacing": 120.0
   },
   "terrain": {
     "cell_size": 20.0,
@@ -736,6 +783,13 @@
     "chase_offset": [0.0, 2.8, 5.5],
     "chase_look_height": 1.0,
     "switch_blend": 0.3,
+    "default_chase": false,
+    "look_distance": 7.0,
+    "look_pitch_deg": 15.0,
+    "look_sensitivity": 1.0,
+    "look_zoom": true,
+    "look_zoom_min": 3.0,
+    "look_zoom_max": 14.0,
     "mirror_update_interval": 1,
     "mirror_viewport_size": [
       256,

@@ -17,7 +17,7 @@ const AppFontScript := preload("res://scripts/AppFont.gd")
 
 # ---------------------------------------------------------------- 屏幕文字
 ## 屏幕两行文字（主行大字 / 副行小字）。初值是"没接上数据源时的占位"，
-## 运行时由 set_screen_text() 覆写（当前风景段的天气）。
+## 运行时由 set_screen_text() 覆写（下一服务区 / 下一未收录观景点的沿路距离）。
 var _primary_label: Label3D
 var _secondary_label: Label3D
 
@@ -127,15 +127,13 @@ func _build_screen_text(stack: Node3D) -> void:
 		else:
 			_secondary_label = lbl
 
-## 车机屏两行文案（主行 / 副行）。空串表示"这一行保持原样"，
-## 于是数据源没就绪时屏幕上仍是占位的导航文案。
-## 内容来源在逻辑层（当前风景段的天气），本组件只负责显示。
+## 车机屏两行文案（主行 / 副行）。空串表示清空该行
+## （无尽公路没有服务区，副行不再沿用占位导航文案）。
+## 内容来源在逻辑层（FacilityGuide 算出的设施距离），本组件只负责显示。
 func set_screen_text(primary: String, secondary: String) -> void:
-	if _primary_label != null and not primary.is_empty() \
-			and _primary_label.text != primary:
+	if _primary_label != null and _primary_label.text != primary:
 		_primary_label.text = primary
-	if _secondary_label != null and not secondary.is_empty() \
-			and _secondary_label.text != secondary:
+	if _secondary_label != null and _secondary_label.text != secondary:
 		_secondary_label.text = secondary
 
 ## 屏幕两侧的中央出风口

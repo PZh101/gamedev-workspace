@@ -10,10 +10,25 @@ var _scenery_label: Label
 var _last_scenery := ""
 var _pause_layer: CanvasLayer
 var _win_layer: CanvasLayer
+var _settings_layer: CanvasLayer
+# 玩法机制：逻辑层（纯状态机）+ HUD 表现层，二者分离挂载
+var _viewpoint_tracker: ViewpointTracker
+var _viewpoint_hud: ViewpointHUD
+var _fuel: FuelSystem
+var _fuel_hud: FuelHUD
+var _damage: VehicleDamage
+var _damage_hud: DamageHUD
+var _facility_guide: FacilityGuide
 
 func _enter_tree() -> void:
-	# 关卡配置覆盖必须在子节点读取配置（_ready）之前生效
+	# 先回到基础配置，再按「关卡覆盖 < 用户设置」的顺序叠加；
+	# 必须在子节点读取配置（_ready）之前生效
+	ConfigManager.reload()
 	LevelManager.apply_to(ConfigManager)
+	DrivingSettings.apply_to(ConfigManager)
+	# 比子节点更早连接，恢复默认时先刷新配置再让组件应用
+	if not DrivingSettings.changed.is_connected(_on_driving_settings_changed):
+		DrivingSettings.changed.connect(_on_driving_settings_changed)
 
 func _ready() -> void:
 	_setup_environment()
@@ -25,6 +40,7 @@ func _ready() -> void:
 	_close_loading_page()
 	_vehicle.initialize(_road)
 	_wire_wheel_effects()
+	_setup_gameplay()
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
 	_vehicle.parking_changed.connect(_hud.on_parking_changed)
 	_vehicle.speed_changed.connect(_cockpit.set_speed_reading)
@@ -62,6 +78,66 @@ func _wire_wheel_effects() -> void:
 	effects.name = "WheelEffects"
 	_vehicle.add_child(effects)
 	effects.connect_vehicle(_vehicle)
+
+# ---------------------------------------------------------------- 玩法机制
+
+## 观景点打卡 + 燃油管理：按配置开关创建，逻辑层与 HUD 分别挂载。
+## 观景点数据/服务区数据来自 RoadSystem 的纯数据列表（见 RoadViewpoints/Services）。
+func _setup_gameplay() -> void:
+	var level_id := "free"
+	if not LevelManager.current.is_empty():
+		level_id = str(LevelManager.current.get("id", "free"))
+	if bool(ConfigManager.get_value("viewpoints", "enabled", true)):
+		_viewpoint_tracker = ViewpointTracker.new()
+		_viewpoint_tracker.name = "ViewpointTracker"
+		add_child(_viewpoint_tracker)
+		# 先绑定 HUD 再 setup：setup 里发出的初始进度/提示才有人接收
+		_viewpoint_hud = ViewpointHUD.new()
+		_hud.add_child(_viewpoint_hud)
+		_viewpoint_hud.bind(_viewpoint_tracker)
+		_viewpoint_tracker.setup(_road.get_viewpoints(), level_id)
+	if bool(ConfigManager.get_value("fuel", "enabled", true)):
+		_fuel = FuelSystem.new()
+		_fuel.name = "FuelSystem"
+		add_child(_fuel)
+		_fuel_hud = FuelHUD.new()
+		_hud.add_child(_fuel_hud)
+		_fuel_hud.bind(_fuel)
+		_fuel.setup(_road.get_services())
+	# 车损：无尽公路专属机制（fuel 关闭、damage 开启），撞护栏掉健康度
+	if bool(ConfigManager.get_value("damage", "enabled", false)):
+		_damage = VehicleDamage.new()
+		_damage.name = "VehicleDamage"
+		add_child(_damage)
+		_damage_hud = DamageHUD.new()
+		_hud.add_child(_damage_hud)
+		_damage_hud.bind(_damage)
+		_damage.destroyed.connect(_on_vehicle_destroyed)
+		_damage.setup()
+	# 车机屏导航：用同一份设施数据算「下一服务区 / 下一未收录观景点」的沿路距离
+	_facility_guide = FacilityGuide.new()
+	_facility_guide.setup(
+		_road.get_services(), _road.get_viewpoints(), _road.get_route_length())
+	_vehicle.distance_changed.connect(_on_distance_for_screen)
+	_on_distance_for_screen(0.0)
+
+## 每物理帧推进玩法逻辑；耗尽燃油时把车辆动力切到跛行模式
+func _physics_process(delta: float) -> void:
+	if _viewpoint_tracker == null and _fuel == null and _damage == null:
+		return
+	var pos: Vector3 = _vehicle.global_position
+	# 判定「停稳」与油耗都用速度大小：倒车同样是移动，不能算停车
+	var speed: float = absf(_vehicle.get_speed())
+	if _viewpoint_tracker != null:
+		_viewpoint_tracker.update(pos, speed)
+	if _fuel != null:
+		_fuel.update(delta, pos, speed, Input.get_action_strength("throttle"))
+		var power_scale := 1.0
+		if _fuel.is_empty():
+			power_scale = float(ConfigManager.get_value("fuel", "limp_power_scale", 0.25))
+		_vehicle.set_power_scale(power_scale)
+	if _damage != null:
+		_damage.update(delta, speed, _vehicle.is_boundary_hit())
 
 ## 调试截图：验证驾驶舱 AR 抬头提示的三种状态（仅 --ar-shot 参数时启用）
 func _capture_ar_shots() -> void:
@@ -268,7 +344,7 @@ func _build_progress_label() -> void:
 	_progress_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
 	_progress_label.add_theme_constant_override("outline_size", 3)
 	if LevelManager.current.is_empty():
-		_progress_label.text = "自由驾驶（Esc 暂停）"
+		_progress_label.text = "无尽公路 · 撞护栏会损失车辆健康（Esc 暂停）"
 	else:
 		_progress_label.text = "%s：0 / %s %s（0%%）" % [
 			str(LevelManager.current.get("name", "")),
@@ -300,19 +376,38 @@ func _on_scenery_distance(distance: float) -> void:
 		return
 	_last_scenery = name
 	_scenery_label.text = "" if name.is_empty() else "沿途风景 · %s" % name
-	# 车机屏天气与风景名同源：换段时一起换（同段天气不变，不必每帧写）。
-	var weather: Dictionary = _road.get_scenery_weather(distance)
-	_cockpit.set_screen_text(
-		str(weather.get("primary", "")), str(weather.get("secondary", ""))
-	)
+
+## 车机屏：实时显示下一个服务区与下一个未收录观景点的沿路距离
+func _on_distance_for_screen(distance: float) -> void:
+	if _facility_guide == null:
+		return
+	var captured: Array = []
+	if _viewpoint_tracker != null:
+		captured = _viewpoint_tracker.get_captured_ids()
+	var info: Dictionary = _facility_guide.update(distance, captured)
+	var service_text := str(info.get("service", ""))
+	var viewpoint_text := str(info.get("viewpoint", ""))
+	# 无尽公路没有服务区：主行改显示下一个观景点，副行标注当前模式
+	if service_text.is_empty():
+		var mode_label := "无尽公路" if LevelManager.current.is_empty() \
+			else str(LevelManager.current.get("name", "行驶中"))
+		if not viewpoint_text.is_empty():
+			service_text = viewpoint_text
+			viewpoint_text = mode_label
+		else:
+			service_text = mode_label
+	_cockpit.set_screen_text(service_text, viewpoint_text)
 
 func _on_progress_changed(text: String, _ratio: float) -> void:
 	_progress_label.text = text
 
-## 护栏刮蹭音效：只在进入刮蹭态（state=1）时播一次，脱离护栏不响
+## 护栏刮蹭：进入刮蹭态（state=1）时播一次撞击音；车损按撞击瞬间车速扣一次
 func _on_vehicle_state_changed(state: int) -> void:
-	if state == 1:
-		AudioManager.play_impact(1.0)
+	if state != 1:
+		return
+	AudioManager.play_impact(1.0)
+	if _damage != null:
+		_damage.on_impact(_vehicle.get_speed())
 
 ## 地表状态切换音效表现：湿（过水）淡入雨声；雪路风声略降，避免与打滑反馈抢注意力
 func _on_surface_changed(kind: int) -> void:
@@ -327,9 +422,19 @@ func _fmt_num(v: float) -> String:
 # ---------------------------------------------------------------- 暂停与结算
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Esc 暂停；通关结算界面打开时不再响应
-	if event.is_action_pressed("ui_cancel") and _win_layer == null:
-		_toggle_pause()
+	# 暂停键可改绑（pause_game）；通关结算界面打开时不再响应。
+	# 设置页打开时，暂停键优先关闭设置页，避免在暂停层下面继续切换暂停状态
+	if event.is_action_pressed("pause_game") and _win_layer == null:
+		if _settings_layer != null:
+			_close_driving_settings()
+		else:
+			_toggle_pause()
+		return
+	# E 拍照：是否"停在观景点内"由逻辑层判定，这里只转交输入
+	if event.is_action_pressed("interact") and _win_layer == null \
+			and _pause_layer == null and _settings_layer == null:
+		if _viewpoint_tracker != null and _viewpoint_tracker.capture():
+			AudioManager.play_ui("click")
 
 func _toggle_pause() -> void:
 	if _pause_layer != null:
@@ -338,8 +443,44 @@ func _toggle_pause() -> void:
 	get_tree().paused = true
 	_pause_layer = _build_overlay("已暂停", [
 		["继续行驶", _resume],
+		["驾驶设置", _open_driving_settings],
 		["返回主菜单", _go_main_menu],
 	])
+
+## 恢复默认：重载基础配置后补上关卡覆盖，随后组件各自的信号处理会刷新参数
+func _on_driving_settings_changed(section: String) -> void:
+	if section == "reset":
+		LevelManager.apply_to(ConfigManager)
+		DrivingSettings.apply_to(ConfigManager)
+
+func _open_driving_settings() -> void:
+	if _settings_layer != null or _pause_layer == null:
+		return
+	_settings_layer = CanvasLayer.new()
+	_settings_layer.name = "DrivingSettingsLayer"
+	_settings_layer.layer = 102
+	_settings_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_settings_layer)
+	# 隐藏暂停层，避免其按钮文字透过设置面板形成残影
+	_pause_layer.visible = false
+	var page := DrivingSettingsPage.new()
+	page.in_game = true
+	page.close_requested.connect(_close_driving_settings)
+	page.restart_requested.connect(_restart_from_settings)
+	_settings_layer.add_child(page)
+
+func _close_driving_settings() -> void:
+	if _settings_layer != null:
+		_settings_layer.queue_free()
+		_settings_layer = null
+	if _pause_layer != null:
+		_pause_layer.visible = true
+
+## 服务区分布等生成期参数改完后重载本关（车辆与进度按新配置重新开始）
+func _restart_from_settings() -> void:
+	_close_driving_settings()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 func _resume() -> void:
 	get_tree().paused = false
@@ -352,6 +493,17 @@ func _on_level_completed() -> void:
 	var level_name := str(LevelManager.current.get("name", ""))
 	_win_layer = _build_overlay("通关！%s 圆满结束" % level_name, [
 		["再来一次", _restart],
+		["返回主菜单", _go_main_menu],
+	])
+
+## 车损归零：暂停并弹出结算层，避免车辆继续前进
+func _on_vehicle_destroyed() -> void:
+	if _win_layer != null:
+		return
+	get_tree().paused = true
+	AudioManager.play_impact(1.0)
+	_win_layer = _build_overlay("车辆损毁 · 行程结束", [
+		["重新开始", _restart],
 		["返回主菜单", _go_main_menu],
 	])
 

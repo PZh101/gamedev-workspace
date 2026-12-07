@@ -78,7 +78,7 @@ func _build_mesh(vertices: PackedVector3Array, uvs: PackedVector2Array,
 
 func _road_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.40, 0.41, 0.43)
+	mat.albedo_color = RoadConstants.ROAD_ASPHALT
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
 

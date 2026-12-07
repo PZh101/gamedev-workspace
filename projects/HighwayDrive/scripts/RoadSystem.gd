@@ -35,11 +35,14 @@ const ScenicRouteScript := preload("res://scripts/ScenicRoute.gd")
 
 # ---- 装配出来的组件 ----
 var _surface: RoadSurface
+var _arrows: RoadArrows
 var _bridges: RoadBridges
 var _tunnels: RoadTunnels
 var _vegetation: RoadVegetation
 var _landmarks: RoadLandmarks
 var _signs: RoadSigns
+var _viewpoints: RoadViewpoints
+var _services: RoadServices
 
 ## 各组件共享的**同一份**路基：采样点 / 路宽 / 风景带 / 地形引用。
 ## 组件之间不互相持有引用，只共享这份上下文，
@@ -76,6 +79,7 @@ func generate() -> void:
 	_set_progress(0.75, "地形完成")
 	await get_tree().process_frame
 	_surface.build(_ctx)
+	_arrows.build(_ctx)
 	_set_progress(0.82, "铺设路面")
 	await get_tree().process_frame
 	_vegetation.build_trees(_ctx)
@@ -88,6 +92,8 @@ func generate() -> void:
 	_bridges.build(_ctx)
 	_tunnels.build(_ctx)
 	_signs.build(_ctx)
+	_viewpoints.build(_ctx)
+	_services.build(_ctx)
 	_set_progress(0.98, "安置地标")
 	await get_tree().process_frame
 	_set_progress(1.0, "即将进入")
@@ -100,6 +106,10 @@ func _assemble_parts() -> void:
 	_surface = RoadSurface.new()
 	_surface.name = "RoadSurface"
 	add_child(_surface)
+
+	_arrows = RoadArrows.new()
+	_arrows.name = "RoadArrows"
+	add_child(_arrows)
 
 	_bridges = RoadBridges.new()
 	_bridges.name = "RoadBridges"
@@ -120,6 +130,14 @@ func _assemble_parts() -> void:
 	_signs = RoadSigns.new()
 	_signs.name = "RoadSigns"
 	add_child(_signs)
+
+	_viewpoints = RoadViewpoints.new()
+	_viewpoints.name = "RoadViewpoints"
+	add_child(_viewpoints)
+
+	_services = RoadServices.new()
+	_services.name = "RoadServices"
+	add_child(_services)
 
 func _set_progress(ratio: float, stage: String) -> void:
 	generation_progress.emit(clampf(ratio, 0.0, 1.0), stage)
@@ -178,6 +196,18 @@ func get_terrain():
 ## 沿路风景带实例（供 RoadSurfaceState 查雪段；未启用时为 null）
 func get_route():
 	return _route
+
+## 观景点纯数据列表（供 ViewpointTracker 消费；未生成时为空数组）
+func get_viewpoints() -> Array:
+	return _viewpoints.get_viewpoints() if _viewpoints != null else []
+
+## 服务区纯数据列表（供 FuelSystem 消费；未生成时为空数组）
+func get_services() -> Array:
+	return _services.get_services() if _services != null else []
+
+## 闭环总长（米）：设施导航按沿路里程取最近点
+func get_route_length() -> float:
+	return _ctx.total_length()
 
 ## 供 TerrainSystem 等模块读取道路采样点
 func get_baked_points() -> PackedVector3Array:

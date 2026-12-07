@@ -1,20 +1,27 @@
 extends CanvasLayer
+## 左上角车速文字：速度取绝对值显示，倒车与驻车各加一个状态后缀。
 
 @onready var _speed_label: Label = $SpeedLabel
 
+var _speed := 0.0
 var _parking := false
 
 func _ready() -> void:
-	_speed_label.text = "速度: 0 km/h"
+	_refresh()
 
 func on_speed_changed(speed: float) -> void:
-	_speed_label.text = "速度: %d km/h" % roundi(speed * 3.6)
-	if _parking:
-		_speed_label.text += "  [驻车]"
+	_speed = speed
+	_refresh()
 
 func on_parking_changed(active: bool) -> void:
 	_parking = active
-	# 立即刷新一次后缀，避免等到下一帧速度信号
-	var current := _speed_label.text
-	var base := current.trim_suffix("  [驻车]")
-	_speed_label.text = base + ("  [驻车]" if _parking else "")
+	_refresh()
+
+## 倒车时车速是负值：表上仍显示正向读数，另加「[倒车]」后缀。
+func _refresh() -> void:
+	var text := "速度: %d km/h" % roundi(absf(_speed) * 3.6)
+	if _speed < -0.2:
+		text += "  [倒车]"
+	if _parking:
+		text += "  [驻车]"
+	_speed_label.text = text

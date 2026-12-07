@@ -40,3 +40,26 @@ func _add_multimesh(node_name: String, mesh: Mesh, mat: StandardMaterial3D, xfor
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	add_child(mmi)
+
+## 设施引道变换：从路缘铺到设施中心的一块沥青面，消除"公路—草坪—停车区"的草带。
+## 返回的 Basis 沿横向（路缘→设施）缩放为实际长度，配套网格用单位长度盒体即可；
+## Z 轴对齐道路切线并带纵坡，引道与路面同平面。
+func _access_driveway_xform(ctx: RoadContext, center: Vector3,
+		width: float, thickness: float, top_offset: float) -> Transform3D:
+	var info: Dictionary = ctx.sample(center)
+	var p: Vector3 = info["point"]
+	var normal: Vector3 = info["normal"]
+	var tangent: Vector3 = info["tangent"]
+	var lateral := float(info["lateral"])
+	var half := ctx.road_width() * 0.5
+	var side := 1.0 if lateral >= 0.0 else -1.0
+	var x_axis := normal * side  # 指向设施一侧
+	var z_axis := -tangent
+	z_axis = (z_axis - x_axis * z_axis.dot(x_axis)).normalized()
+	var y_axis := z_axis.cross(x_axis).normalized()
+	var b := Basis(x_axis, y_axis, z_axis)
+	var overlap := 0.5  # 伸进路面半米，避免路缘接缝
+	var length := maxf(absf(lateral) - half + overlap, 0.5)
+	var mid := p + x_axis * (half - overlap + length * 0.5)
+	mid.y += top_offset - thickness * 0.5
+	return Transform3D(b.scaled(Vector3(length, 1.0, 1.0)), mid)

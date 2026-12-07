@@ -125,7 +125,7 @@ func set_accel_reading(accel: float) -> void:
 	if _ar_hud != null:
 		_ar_hud.set_accel(accel)
 
-## 车机屏两行文案（主行 / 副行，目前是当前风景段的天气）。
+## 车机屏两行文案（主行 / 副行，目前是下一服务区 / 下一未收录观景点的距离）。
 ## 空串表示该行保持原样；装配尚未完成时只缓存，装配后再补刷。
 func set_screen_text(primary: String, secondary: String) -> void:
 	_screen_primary = primary

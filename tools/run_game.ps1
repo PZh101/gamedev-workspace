@@ -6,10 +6,10 @@
 
 .EXAMPLE
 ./run_game.ps1
-./run_game.ps1 -Project AdventureGame -EngineVersion 4.2.2-stable
+./run_game.ps1 -Project HighwayDrive -EngineVersion 4.2.2-stable
 #>
 param(
-    [string] $Project = 'AdventureGame',
+    [string] $Project = 'HighwayDrive',
     [string] $EngineVersion = '4.2.2-stable'
 )
 

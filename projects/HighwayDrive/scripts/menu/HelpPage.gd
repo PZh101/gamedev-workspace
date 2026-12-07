@@ -104,8 +104,8 @@ func _intro_text() -> String:
 	return "[b][color=%s]第一视角公路驾驶[/color][/b]\n\n在程序生成的无尽公路上前行，沿路风景按里程逐段变换：[color=%s]草原花海、云杉林海、山乡人家、湖畔湿地、秋色长廊、金色田野、雪岭垯口、丹霞峡谷与古刹山门[/color]。\n\n地面色彩、树林、花田、村舍、湖泊与雪峰会在行驶中依次掠过，屏幕顶部实时显示当前风景名。\n\n公路弯曲起伏，上坡减速、下坡助推；车辆不会自动加速，不给油就靠惯性滑行。" % [ACCENT_HEX, DIM_HEX]
 
 func _controls_text() -> String:
-	return "[b][color=%s]操作方式[/color][/b]\n\n[color=%s]W / ↑[/color]　油门（不给油没有动力，靠惯性滑行）\n[color=%s]S / ↓[/color]　刹车（按住减速，可完全刹停）\n[color=%s]Space[/color]　驻车制动（拉起后锁死车辆，再按释放）\n[color=%s]← / → 或 A / D[/color]　左右转向（松手自动回正，车速越快转向越沉）\n[color=%s]Esc[/color]　暂停菜单（继续行驶 / 返回主菜单）\n\n键盘 [color=%s]↑ ↓[/color] 选择菜单项，[color=%s]Enter[/color] 确认，[color=%s]Esc[/color] 返回上一级。" % \
-		[ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, DIM_HEX, DIM_HEX, DIM_HEX]
+	return "[b][color=%s]操作方式[/color][/b]\n\n[color=%s]W / ↑[/color]　油门（不给油没有动力，靠惯性滑行）\n[color=%s]S / ↓[/color]　刹车（按住减速，可完全刹停；关卡模式停稳后继续按住即倒车，无尽公路不可倒车）\n[color=%s]Space[/color]　驻车制动（拉起后锁死车辆，再按释放）\n[color=%s]← / → 或 A / D[/color]　左右转向（松手自动回正，车速越快转向越沉）\n[color=%s]E[/color]　观景点拍照（停稳在观景台内才生效）\n[color=%s]Esc[/color]　暂停菜单（继续行驶 / 驾驶设置 / 返回主菜单；可在驾驶设置中改绑）\n\n键盘 [color=%s]↑ ↓[/color] 选择菜单项，[color=%s]Enter[/color] 确认，[color=%s]Esc[/color] 返回上一级。" % \
+		[ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, ACCENT_HEX, DIM_HEX, DIM_HEX, DIM_HEX]
 
 func _goals_text() -> String:
 	var text := "[b][color=%s]关卡目标[/color][/b]\n\n在主菜单选择关卡，行驶里程达到目标即通关：\n" % ACCENT_HEX
@@ -116,11 +116,14 @@ func _goals_text() -> String:
 		text += "[color=%s]·  %s[/color] —— %s（目标 %s%s）\n" % [
 			DIM_HEX, str(level.get("name", "")), str(level.get("desc", "")),
 			goal_text, str(level.get("unit", ""))]
-	text += "\n也可选择[color=%s]自由驾驶[/color]，无目标闲逛。\n\n关卡定义可在 config/game_config.json 的 levels 段中自由增删修改。" % ACCENT_HEX
+	text += "\n[color=%s]无尽公路[/color]：无通关目标，也没有油耗、服务区与倒车；唯一机制是车损——贴护栏刮蹭时按车速损失车辆健康，健康归零游戏结束。\n\n关卡定义可在 config/game_config.json 的 levels 段中自由增删修改。" % ACCENT_HEX
 	return text
 
 func _tips_text() -> String:
-	return "[b][color=%s]驾驶提示[/color][/b]\n\n· 上坡减速、下坡助推，长下坡注意提前刹车\n· 刮蹭护栏会摩擦掉速，贴边行驶需谨慎\n· 弯道处车速过快容易撞上护栏，提前减速\n· 驻车制动（Space）可完全锁死车辆，方便观景\n· 沿路风景逐段变换，留意屏幕顶部的风景名提示" % ACCENT_HEX
+	return "[b][color=%s]驾驶提示[/color][/b]\n\n· 上坡减速、下坡助推，长下坡注意提前刹车\n· 刮蹭护栏会摩擦掉速，贴边行驶需谨慎\n· 弯道处车速过快容易撞上护栏，提前减速\n· 驻车制动（Space）可完全锁死车辆，方便观景\n· 沿路风景逐段变换，留意屏幕顶部的风景名提示\n· 路侧金色信标处是观景台：减速驶离路面开上平台，停稳后按 E 收录风景\n· 关卡模式留意右下油量条：低油转琥珀色，耗尽后动力受限，尽快到服务区停稳加油\n· 中控屏显示下一个服务区与观景点的沿路距离，跟着它开就不会错过\n· 只有观景点与服务区前后护栏会让开，其余路段仍需保持在路面内\n· 关卡模式停稳后继续按住 S/↓ 可以倒车，倒进停车位或从窄处退出，仪表显示 R\n· 无尽公路没有油量和服务区，也不能倒车；贴护栏刮蹭会按车速损失车辆健康\n· 无尽公路右下角是车辆健康条：绿色安全，低转琥珀与红色，归零即结束
+· 顺着车道地面箭头的方向行驶就不会走反：右侧两车道指向前方，左侧两车道是来车方向
+· 驻车停稳后按住鼠标右键可绕车环视，滚轮缩放；松开右键回到原视角
+· 暂停菜单与主菜单都有「驾驶设置」：可调动力、油耗、服务区分布、按键与视角，改动自动保存" % ACCENT_HEX
 
 func _about_text() -> String:
 	return "[b][color=%s]关于[/color][/b]\n\n[color=%s]公路驾驶（Highway Drive）[/color]\n第一视角公路旅行原型，采用 Godot 4.2 引擎开发。\n\n所有数值与关卡集中在 config/game_config.json，可自由调整；发动机与刹车参数可在 tuning_shop 段中配置。\n\n当前为占位原型（Greyboxing）：先用几何体验证玩法与手感，美术资源后续替换。" % [ACCENT_HEX, DIM_HEX]

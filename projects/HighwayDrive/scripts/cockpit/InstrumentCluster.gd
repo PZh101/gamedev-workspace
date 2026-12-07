@@ -265,14 +265,18 @@ func set_vehicle_state(state: int) -> void:
 	_refresh()
 
 func _refresh() -> void:
-	var kmh := _speed * 3.6
+	# 倒车速度是负值：指针不回摆，数字前加 R 表示倒挡
+	var kmh := absf(_speed) * 3.6
 	if _needle_pivot != null:
 		var ratio := clampf(kmh / _dial_max, 0.0, 1.0)
 		_needle_pivot.rotation.z = -deg_to_rad(
 			CockpitDimensions.DIAL_START_DEG + _dial_sweep * ratio
 		)
 	if _digital_speed != null:
-		_digital_speed.text = "%d km/h" % roundi(kmh)
+		var text := "%d km/h" % roundi(kmh)
+		if _speed < -0.2:
+			text = "R %s" % text
+		_digital_speed.text = text
 	if _digital_info != null:
 		var state_text := "正常" if not _boundary_hit else "边界碰撞"
 		_digital_info.text = "里程：%dkm\n转向：%d度\n%s" % [

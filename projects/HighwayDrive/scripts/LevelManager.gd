@@ -23,13 +23,17 @@ func start_level(level: Dictionary) -> void:
 		_meters_per_unit = maxf(float(current.get("meters_per_unit", 1.0)), 0.001)
 		_goal_meters = float(current.get("goal_value", 0.0)) * _meters_per_unit
 		_unit = str(current.get("unit", ""))
-	DebugLogger.log_msg("选择关卡：%s" % (current.get("name", "自由驾驶") if not current.is_empty() else "自由驾驶"))
+	DebugLogger.log_msg("选择关卡：%s" % (current.get("name", "无尽公路") if not current.is_empty() else "无尽公路"))
 
-## 把关卡配置覆盖合并进 ConfigManager（须在游戏场景子节点读取配置前调用）
+## 把关卡配置覆盖合并进 ConfigManager（须在游戏场景子节点读取配置前调用）。
+## 自由驾驶（无尽公路）走 config 的 endless.overrides：关闭燃油/服务区与倒车，开启车损。
 func apply_to(config_manager) -> void:
+	var overrides: Dictionary
 	if current.is_empty():
-		return
-	var overrides: Dictionary = current.get("overrides", {})
+		var endless: Dictionary = config_manager.get_section("endless", {})
+		overrides = endless.get("overrides", {})
+	else:
+		overrides = current.get("overrides", {})
 	if not overrides.is_empty():
 		config_manager.apply_overrides(overrides)
 

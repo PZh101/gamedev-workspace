@@ -67,7 +67,7 @@ func _process(delta: float) -> void:
 		_player.stop()
 		set_process(false)
 		return
-	var speed_ratio := clampf(_current_speed / _speed_ref, 0.0, 1.0)
+	var speed_ratio := clampf(absf(_current_speed) / _speed_ref, 0.0, 1.0)
 	# 目标音量：静止时淡出到 0，起步后随速度上升；pitch 随速度从低到高
 	var target_volume := _base_volume * clampf(speed_ratio * 4.0, 0.0, 1.0)
 	var target_pitch := lerpf(_pitch_min, _pitch_max, speed_ratio)
