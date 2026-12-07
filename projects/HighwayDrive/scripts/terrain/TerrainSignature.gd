@@ -240,7 +240,7 @@ static func _config_pairs() -> PackedStringArray:
 		"mountain_power=%.3f" % float(ConfigManager.get_value("terrain", "mountain_power", 1.5)),
 		"bridge_threshold=%.3f" % float(ConfigManager.get_value("bridge", "height_threshold", 6.0)),
 		"bank_width=%.3f" % float(ConfigManager.get_value("terrain", "river_bank_width", 80.0)),
-		"water_surface_lift=%.3f" % float(ConfigManager.get_value("terrain", "water_surface_lift", 0.12)),
+		"water_surface_lift=%.3f" % float(ConfigManager.get_value("terrain", "water_surface_lift", 0.0)),
 		"noise_seed=%d" % int(ConfigManager.get_value("terrain", "noise_seed", 74321)),
 		"noise_freq=%.9f" % float(ConfigManager.get_value("terrain", "noise_frequency", 0.0012)),
 		"mountain_freq=%.9f" % float(ConfigManager.get_value("terrain", "mountain_frequency", 0.0007)),

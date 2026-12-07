@@ -69,7 +69,7 @@
 | terrain | `noise_seed` | 地形噪声种子，改数值即换一套山形水系 |
 | terrain | `rivers` | 河流参数数组（走向 / 宽度 / 河床高程 / 水面宽度），type 为 canyon 时为窄深峡谷 |
 | terrain | `grass_colors` / `dirt_color` / `rock_color` / `sand_color` / `water_color` | 草地色板 / 泥土 / 岩石 / 河岸沙土 / 水体颜色 |
-| terrain | `water_surface_lift` | 水面比河床高多少米（0.12 = 刚好盖住河床；调大会让水面离地悬浮） |
+| terrain | `water_surface_lift` | 水面比河床高多少米（0.0 = 与地面高程零距离；调大水面会离地悬浮） |
 | road_elevation | `waves` / `max_grade` | 纵断面正弦波 [整圈频率, 振幅] 数组 / 最大坡度（0.05 = 5%） |
 | bridge | `height_threshold` / `pylon_spacing` | 路面与地形落差超过多少米建桥 / 桥墩间距（米） |
 | tunnel | `count` / `target_length` / `min_length` | 隧道处数 / 单段目标长度 / 最短可接受长度（米） |

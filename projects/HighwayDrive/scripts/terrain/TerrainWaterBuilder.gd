@@ -1,16 +1,16 @@
 class_name TerrainWaterBuilder
 extends Node3D
-## 水体网格：沿每条河流铺一条半透明水面带 + 桥位穿路基处的封闭裙边。
+## 水体网格：沿每条河流铺一条半透明水面带。
 ##
 ## ## 为什么水面要单独一个组件
 ## 水面用的是**独立材质**（半透明 + 低粗糙度 + 双面 + 波纹 shader），与地形的
-## 顶点色材质规则完全不同；而且水面有一段特殊逻辑——桥位处水面要延伸到
-## 桥正下方并加裙边封口。两件事都跟"地形网格"无关。
+## 顶点色材质规则完全不同，跟"地形网格"无关。
 ##
-## ## 为什么要"裙边"（skirt）
-## 桥位水面延伸进路基范围内时，水面边缘与路基侧面之间会露出一条可见的缝。
-## 在穿路基的水面两端沿宽度方向垂下一圈短裙边（水面 → 河床下 0.5m），
-## 侧看时水与路基严丝合缝，不再露空。
+## ## 为什么水面不进入道路走廊
+## 路面在 XZ 平面上覆盖的区域（含桥位正下方），水面一律让位：
+## 水体与路面在投影上零重叠，也就不会出现"透过半透明水面看到路面穿插"
+## 或透明排序抖动。桥面正跨河道时，跨水湿滑手感仍由 RoadSurfaceState
+## 查河流场（is_water）判定，与水面网格是否延伸无关。
 ##
 ## ## 组件自己创建子节点
 ## 水面网格挂在组件自己身上，**不给父节点 add_child**——避免
@@ -19,26 +19,19 @@ extends Node3D
 var mesh_instance: MeshInstance3D  ## 生成的水面网格节点（供外部检查）
 var shader_material: ShaderMaterial  ## 水面材质（供波纹动画与运行时查询）
 
-## 裙边向下延伸深度（米）：盖过路基底缘与河床之间的落差即可
-const SKIRT_DEPTH := 2.5
-
 ## 按河流曲线生成水面
 func build(rivers: TerrainRiverField, road: TerrainRoadField, cfg: TerrainConfig) -> void:
 	var vertices := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	var vcount := 0
-	var skirt_vcount := 0
 	for riv in rivers.rivers:
 		var pts: PackedVector3Array = riv["points"]
 		var hw: float = float(riv["water_half"])
 		for s in range(TerrainConstants.RIVER_STEPS):
 			var pm := (pts[s] + pts[s + 1]) * 0.5
-			var near_road := road.distance_at(pm.x, pm.z) < cfg.outer + 10.0
-			var on_bridge := road.smooth_bridge_at(pm.x, pm.z) > 0.5
-			# 桥位处水面必须延伸到桥正下方（车从桥上看水面连续）；
-			# 非桥位的路基段跳过，避免水体穿进路基
-			if near_road and not on_bridge:
+			# 路基影响范围内的水面段一律跳过：水面与路面 XZ 投影零重叠
+			if road.distance_at(pm.x, pm.z) < cfg.outer + 10.0:
 				continue
 			var t_dir := (pts[s + 1] - pts[s])
 			t_dir.y = 0.0
@@ -64,18 +57,6 @@ func build(rivers: TerrainRiverField, road: TerrainRoadField, cfg: TerrainConfig
 			indices.append(a); indices.append(a + 2); indices.append(a + 1)
 			indices.append(a + 1); indices.append(a + 2); indices.append(a + 3)
 			vcount += 4
-			# 桥位处沿水面两外侧缘垂下裙边，封住"水与路基侧壁"之间的缝。
-			# 只在路基影响范围内加（_near_road_edge），远处水岸与地形自然相交无需裙边。
-			var skirt_start := road.distance_at(edge_s_a.x, edge_s_a.z) < cfg.outer + 10.0 \
-				or road.distance_at(edge_s_b.x, edge_s_b.z) < cfg.outer + 10.0
-			var skirt_end := road.distance_at(edge_e_a.x, edge_e_a.z) < cfg.outer + 10.0 \
-				or road.distance_at(edge_e_b.x, edge_e_b.z) < cfg.outer + 10.0
-			if on_bridge and (skirt_start or skirt_end):
-				# 裙边同时补 UV（0~1 固定贴图带）：ArrayMesh 要求 UV 数与顶点数一致，
-				# 否则 add_surface_from_arrays 报 ERR_INVALID_PARAMETER，水面整块生成失败
-				skirt_vcount = _append_skirt(vertices, uvs, indices, skirt_vcount,
-					edge_s_a, edge_s_b, edge_e_a, edge_e_b,
-					skirt_start, skirt_end)
 	if vcount == 0:
 		return
 
@@ -96,33 +77,6 @@ func build(rivers: TerrainRiverField, road: TerrainRoadField, cfg: TerrainConfig
 	mesh_instance.name = "RiverWater"
 	mesh_instance.mesh = mesh
 	add_child(mesh_instance)
-
-## 追加裙边四边形：沿水面宽度方向从边缘垂到河床下 SKIRT_DEPTH 处。
-## start/end 分别控制本段两个横截面的裙边开关（半段裙边也能正确闭合）。
-## 返回新的顶点计数；UV 固定 0~1 竖带，仅满足顶点/UV 数一致约束。
-func _append_skirt(vertices: PackedVector3Array, uvs: PackedVector2Array,
-		indices: PackedInt32Array, vcount: int,
-		sa: Vector3, sb: Vector3, ea: Vector3, eb: Vector3,
-		start: bool, end: bool) -> int:
-	var drop := Vector3(0.0, SKIRT_DEPTH, 0.0)
-	var idx := vcount
-	if start:
-		vertices.append(sa); uvs.append(Vector2(0.0, 1.0))
-		vertices.append(sb); uvs.append(Vector2(1.0, 1.0))
-		vertices.append(sa - drop); uvs.append(Vector2(0.0, 0.0))
-		vertices.append(sb - drop); uvs.append(Vector2(1.0, 0.0))
-		indices.append(idx); indices.append(idx + 2); indices.append(idx + 1)
-		indices.append(idx + 1); indices.append(idx + 2); indices.append(idx + 3)
-		idx += 4
-	if end:
-		vertices.append(ea); uvs.append(Vector2(0.0, 1.0))
-		vertices.append(eb); uvs.append(Vector2(1.0, 1.0))
-		vertices.append(ea - drop); uvs.append(Vector2(0.0, 0.0))
-		vertices.append(eb - drop); uvs.append(Vector2(1.0, 0.0))
-		indices.append(idx); indices.append(idx + 2); indices.append(idx + 1)
-		indices.append(idx + 1); indices.append(idx + 2); indices.append(idx + 3)
-		idx += 4
-	return idx
 
 ## 水面材质：半透明 + UV 滚动噪声波纹（shader_parameter:time 每帧推进）
 func _make_water_material(cfg: TerrainConfig) -> ShaderMaterial:

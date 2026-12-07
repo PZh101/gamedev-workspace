@@ -90,7 +90,7 @@
     "noise_seed": 74321,
     "distance_field_step": 48.0,
     "river_bank_width": 80.0,
-    "water_surface_lift": 0.12,
+    "water_surface_lift": 0.0,
     "grass_colors": [
       [
         0.3,

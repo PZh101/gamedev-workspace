@@ -29,7 +29,7 @@ var mountain_power: float = 1.5   ## 山脉遮罩的指数（越大山越尖锐�
 # ---- 桥与河 ----
 var bridge_threshold: float = 6.0 ## 路面高于野地多少米才算"跨谷建桥"
 var bank_width: float = 80.0      ## 河岸沙土带宽度（米）
-var water_surface_lift: float = 0.12  ## 水面高于河床的高度（米）：只求盖住河床，不再抬高到天空
+var water_surface_lift: float = 0.0  ## 水面高于河床的高度（米）：0 = 与地面高程零距离（渲染面另有 6cm 下沉）
 # ---- 色板 ----
 var grass_colors: Array = []      ## 草地色板（多段 RGB 之间线性插值）
 var dirt_color: Color = Color(0.44, 0.37, 0.25)
@@ -59,7 +59,7 @@ static func load_all() -> TerrainConfig:
 	c.field_step = float(ConfigManager.get_value("terrain", "distance_field_step", 48.0))
 	c.bridge_threshold = float(ConfigManager.get_value("bridge", "height_threshold", 6.0))
 	c.bank_width = float(ConfigManager.get_value("terrain", "river_bank_width", 80.0))
-	c.water_surface_lift = float(ConfigManager.get_value("terrain", "water_surface_lift", 0.12))
+	c.water_surface_lift = float(ConfigManager.get_value("terrain", "water_surface_lift", 0.0))
 	c.grass_colors = ConfigManager.get_value("terrain", "grass_colors", [
 		[0.30, 0.50, 0.24], [0.44, 0.52, 0.26], [0.20, 0.40, 0.22]
 	])

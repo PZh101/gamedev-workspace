@@ -21,6 +21,13 @@ var _landmark_parts: Dictionary = {}
 ## 同形状网格缓存：key -> Mesh，避免每个地标重复造网格
 var _mesh_cache: Dictionary = {}
 
+## 湖面水盘半径（米）：_lm_lake 与"湖面避让路面"共用同一数据源
+const LAKE_WATER_RADIUS := 30.0
+## 湖岸芦苇圈半径（米）
+const LAKE_REED_RADIUS := 33.0
+## 湖面几何距路面边缘的最小安全距离（米）
+const LAKE_ROAD_CLEARANCE := 3.0
+
 ## 按风景段布置地标
 func build(ctx: RoadContext) -> void:
 	if not ctx.route_ready() or ctx.terrain == null:
@@ -48,6 +55,11 @@ func build(ctx: RoadContext) -> void:
 			var f := ctx.frame_at(idx)
 			for side: float in [-1.0, 1.0]:
 				var offset := half + rng.randf_range(lat_min, lat_max)
+				# 湖面水盘（半径 LAKE_WATER_RADIUS）与芦苇圈（半径 LAKE_REED_RADIUS）
+				# 从地标中心向外展开：中心离路太近时水盘会直接压到路面。
+				# 用 maxf 外推而不重新抽随机数，保证随机序列可复现。
+				if kind == "lake":
+					offset = maxf(offset, half + LAKE_REED_RADIUS + LAKE_ROAD_CLEARANCE)
 				var base: Vector3 = f["point"] + f["normal"] * (side * offset)
 				# 天然河道/桥位不放地标；湖畔段自带水面，允许靠近水体
 				if kind != "lake" and ctx.terrain.is_water(base.x, base.z):
@@ -158,12 +170,14 @@ func _lm_village(center: Vector3, yaw: float, rng: RandomNumberGenerator) -> voi
 
 ## 湖泊：一片水面 + 岸边一圈芦苇
 func _lm_lake(center: Vector3, yaw: float) -> void:
-	_lm_cyl("lm_lake_water", 30.0, 30.0, 0.4, 28, Color(0.20, 0.46, 0.62),
+	_lm_cyl("lm_lake_water", LAKE_WATER_RADIUS, LAKE_WATER_RADIUS, 0.4, 28,
+		Color(0.20, 0.46, 0.62),
 		_lm_xf(center, yaw, Vector3(0.0, 0.28, 0.0)))
 	for k in range(24):
 		var a := TAU * float(k) / 24.0
 		_lm_cyl("lm_reed", 0.04, 0.08, 1.8, 4, Color(0.55, 0.60, 0.28),
-			_lm_xf(center, yaw, Vector3(cos(a) * 33.0, 0.9, sin(a) * 33.0)))
+			_lm_xf(center, yaw, Vector3(cos(a) * LAKE_REED_RADIUS, 0.9,
+				sin(a) * LAKE_REED_RADIUS)))
 
 ## 雪山：三座锥形山峰 + 雪顶。
 ## ## 为什么只向远离道路的一侧展开
