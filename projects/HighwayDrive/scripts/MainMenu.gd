@@ -6,7 +6,7 @@ extends Control
 enum Page { HOME, LEVELS, HELP, SETTINGS, DRIVING }
 
 const MAIN_SCENE := "res://scenes/Main.tscn"
-const VERSION_TEXT := "公路驾驶 v0.2"
+const VERSION_TEXT := "公路驾驶 v0.5.1"
 const HINT_TEXT := "↑ ↓ 选择　Enter 确认　Esc 返回"
 const HINT_TEXT_TOUCH := "点按选择　返回键返回"
 

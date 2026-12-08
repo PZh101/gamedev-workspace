@@ -243,8 +243,8 @@
     {
       "id": "journey",
       "name": "唐僧取经路",
-      "desc": "西行十万八千里，功德圆满",
-      "goal_value": 108000,
+      "desc": "西行取经，功德圆满",
+      "goal_value": 100,
       "unit": "里",
       "meters_per_unit": 500.0,
       "overrides": {
@@ -260,7 +260,7 @@
       "id": "g318",
       "name": "国道 G318",
       "desc": "翻山越岭，多弯多坡",
-      "goal_value": 5476,
+      "goal_value": 50,
       "unit": "公里",
       "meters_per_unit": 1000.0,
       "overrides": {

@@ -32,7 +32,15 @@ var _pedal_strength := 1.0
 var _font: Font
 
 
+## 本机是否具备触屏（设置页据此决定是否显示「触屏虚拟按键」开关）。
+## 命令行强制打开虚拟按键时也返回 true，便于桌面调试时验证该设置项。
+static func supports_touch() -> bool:
+	if OS.get_cmdline_user_args().has("--touch-controls"):
+		return true
+	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+
 ## 是否应该显示触屏控件：移动端 / 触摸屏自动启用；桌面用 --touch-controls 强制。
+## 用户设置（游戏设置 > 触屏虚拟按键）可以关掉；命令行调试参数优先于用户设置。
 static func should_enable() -> bool:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--no-touch-controls"):
@@ -41,6 +49,8 @@ static func should_enable() -> bool:
 		return false
 	if args.has("--touch-controls"):
 		return true
+	if not UserSettings.touch_controls_enabled:
+		return false
 	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 
 

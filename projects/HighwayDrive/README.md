@@ -12,9 +12,9 @@
 ## 玩法
 
 - 启动后进入**主菜单**：一级首页（开始游戏 / 游戏帮助 / 游戏设置 / 退出游戏，动态夜景公路背景），二级页面为关卡选择卡片（含无尽公路）、分类帮助与设置；键盘 ↑↓ 选择、Enter 确认，Esc 逐级返回，首页按 Esc 或点"退出游戏"会弹出退出确认
-- 当前关卡：
-  - **唐僧取经路**：西行十万八千里（108000 里）功德圆满
-  - **国道 G318**：5476 公里，山路多弯多坡、高山更多
+- 当前关卡（目标按闭环一圈约 12.6 km 标定，一局约 10 分钟）：
+  - **唐僧取经路**：西行取经，目标 100 里（50 km，约 4 圈），功德圆满
+  - **国道 G318**：翻山越岭，目标 50 公里（约 4 圈），山路多弯多坡、高山更多
 - 屏幕顶部显示关卡里程进度，达到目标即**通关**（弹出结算：再来一次 / 返回主菜单）
 - 游戏中按 **Esc** 暂停（继续行驶 / 驾驶设置 / 返回主菜单）；也可选**无尽公路**无目标行驶：没有油耗、服务区与倒车，唯一机制是**车损**——贴道路边缘刮蹭时按当前车速扣车辆健康，健康归零即游戏结束（弹出重新开始 / 返回主菜单）
 - 主菜单提供**游戏帮助**（游戏介绍 / 操作方式 / 关卡目标 / 驾驶提示 / 关于，左侧分类导航）；**游戏设置**支持显示模式（窗口 / 全屏 / 无边框全屏）、窗口尺寸与垂直同步，即时生效并保存到 `user://settings.json`
@@ -131,7 +131,7 @@
 | vehicle | `reverse_enabled` / `reverse_max_speed` / `reverse_accel` | 是否允许倒车 / 倒车速度上限（m/s，8.0 ≈ 29 km/h） / 倒车加速度（m/s²） |
 | vehicle | `coast_drag` / `coast_drag_speed_coef` | 松油门后的滑行滚动阻力 / 风阻系数 |
 | tuning_shop | `engines` / `brakes` / `equipped` | 发动机与刹车**模块表**（throttle_rate 油门加速度、brake_rate 刹车减速度等）+ 当前装备 ID。后续商城系统购买升级只需改写 `equipped` 即可切换动力总成 |
-| levels | `goal_value` / `unit` / `meters_per_unit` | 关卡目标数值 / 单位 / 单位换算米数（108000里×500m=5.4万公里，想缩短通关可调小 meters_per_unit） |
+| levels | `goal_value` / `unit` / `meters_per_unit` | 关卡目标数值 / 单位 / 单位换算米数（100里×500m=50公里；调大 goal_value 可延长通关，注意目标应是闭环一圈约 12.6km 的合理倍数） |
 | levels | `overrides` | 关卡配置覆盖（按键级覆盖 terrain / scenery / scenic_route / road / vehicle 等），实现关卡通关条件、路况与风景序列差异（G318 使用高山雪岭为主的风景序列） |
 | scenery | `seed` | 植被随机种子（-1 为每次随机），>=0 时每局 scenery 一致 |
 | scenery | `type_weights` | 各类植被出现权重，如 `{"pine":3,"broadleaf":3,"rock":1}` |
@@ -355,8 +355,30 @@ scripts/
   `-AndroidKeystore <path> -AndroidKeystoreUser <alias> -AndroidKeystorePassword <pass>`。
 - 应用图标由 `tools/make_icons.ps1` 生成：`assets/icons/icon_512.png`（桌面/项目图标）、
   `icon_192.png`（传统启动图标）、`icon_fg_432.png` / `icon_bg_432.png`（自适应前景/背景）。
-- Android 预设包名为 `com.highwaydrive.game`、versionCode 1 / versionName 1.0；
+- Android 预设包名为 `com.highwaydrive.game`、versionCode 2 / versionName 0.5.1；
   上架前需改成自己的唯一包名并递增版本。
+- 密钥库**不写进** `export_presets.cfg`：构建时通过环境变量
+  `GODOT_ANDROID_KEYSTORE_RELEASE_PATH / _USER / _PASSWORD` 注入（`tools/build_game.ps1`
+  的 `-AndroidKeystore*` 参数即按此设置），避免密码进入仓库。
+
+## GitHub Actions 自动发布
+
+`.github/workflows/build-release.yml`：推送 `vX.Y.Z` 标签时自动完成
+
+1. 安装 Godot 4.2.2 与导出模板、JDK 17、Android SDK；
+2. 导出 Windows 包（zip）与签名的 arm64 APK；
+3. 以标签名发布 GitHub Release 并上传两个产物（`workflow_dispatch` 手动触发只产构件）。
+
+首次使用需在仓库配置三个 Actions secrets（密钥库私钥不要提交进仓库）：
+
+```bash
+base64 -w0 release.keystore > keystore.b64
+gh secret set ANDROID_KEYSTORE_BASE64   --repo <owner>/HighwayDrive < keystore.b64
+gh secret set ANDROID_KEYSTORE_USER     --repo <owner>/HighwayDrive --body "<alias>"
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo <owner>/HighwayDrive --body "<password>"
+```
+
+未配置密钥库 secret 时，工作流只构建 Windows 包并跳过 Android。
 
 > Android 触屏驾驶控件已接入：左下转向、右下油门/刹车、右侧暂停/视角/拍照/手刹；
 > 驻车停稳后可在画面中上部单指拖动环视、双指捏合缩放；系统返回键逐级返回。

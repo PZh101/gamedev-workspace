@@ -13,6 +13,7 @@ var display_mode := 0        # 0=窗口 1=全屏 2=无边框全屏
 var vsync_enabled := true
 var window_size_index := 0   # WINDOW_SIZES 下标，仅窗口模式生效
 var master_volume := 0.8     # 主音量（0~1），加载后广播给 AudioManager
+var touch_controls_enabled := true  # 触屏虚拟按键（仅触屏设备生效，Android 默认开）
 
 signal master_volume_changed(value: float)
 
@@ -48,11 +49,17 @@ func set_window_size(index: int) -> void:
 	_apply_window_size()
 	_save()
 
+## 触屏虚拟按键开关：只影响下次进入驾驶场景时的创建（TouchControls.should_enable）。
+func set_touch_controls(enabled: bool) -> void:
+	touch_controls_enabled = enabled
+	_save()
+
 func reset_to_defaults() -> void:
 	display_mode = 0
 	vsync_enabled = true
 	window_size_index = 0
 	master_volume = 0.8
+	touch_controls_enabled = true
 	_apply_all()
 	_save()
 	master_volume_changed.emit(master_volume)
@@ -87,6 +94,7 @@ func _save() -> void:
 		"vsync_enabled": vsync_enabled,
 		"window_size_index": window_size_index,
 		"master_volume": master_volume,
+		"touch_controls_enabled": touch_controls_enabled,
 	}, "\t"))
 	file.close()
 
@@ -107,3 +115,4 @@ func _load() -> void:
 	vsync_enabled = bool(data.get("vsync_enabled", true))
 	window_size_index = clampi(int(data.get("window_size_index", 0)), 0, WINDOW_SIZES.size() - 1)
 	master_volume = clampf(float(data.get("master_volume", 0.8)), 0.0, 1.0)
+	touch_controls_enabled = bool(data.get("touch_controls_enabled", true))

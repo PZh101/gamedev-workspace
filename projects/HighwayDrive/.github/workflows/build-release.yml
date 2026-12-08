@@ -1,0 +1,91 @@
+name: Build and Release
+
+# 推送 v* 标签时自动构建 Windows + Android 并发布 GitHub Release；
+# 也可以在 Actions 页面手动触发（只产构件，不发布）。
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: 4.2.2
+      # 未配置密钥库 secret 时跳过 Android 签名构建（只出 Windows 包）
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Godot ${{ env.GODOT_VERSION }}
+        uses: chickensoft-games/setup-godot@v1
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: true
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build-tools
+        run: sdkmanager --install "platform-tools" "build-tools;34.0.0"
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 首次导入资源，生成 .godot 缓存（导出前必须完成）
+      - name: Import project
+        run: godot --headless --editor --quit
+
+      - name: Export Windows
+        run: |
+          mkdir -p build/windows
+          godot --headless --export-release "Windows Desktop" "build/windows/HighwayDrive.exe"
+          cd build
+          zip -r "HighwayDrive_${{ steps.ver.outputs.value }}_win64.zip" windows
+
+      - name: Export Android (signed)
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          mkdir -p build/android
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/release.keystore" \
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER="${{ secrets.ANDROID_KEYSTORE_USER }}" \
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
+            godot --headless --export-release "Android" \
+              "build/android/HighwayDrive_${{ steps.ver.outputs.value }}_arm64.apk"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HighwayDrive_${{ steps.ver.outputs.value }}
+          path: |
+            build/HighwayDrive_*_win64.zip
+            build/android/HighwayDrive_*_arm64.apk
+          if-no-files-found: warn
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          files: |
+            build/HighwayDrive_${{ steps.ver.outputs.value }}_win64.zip
+            build/android/HighwayDrive_${{ steps.ver.outputs.value }}_arm64.apk

@@ -1,0 +1,10 @@
+# Godot 4 生成的缓存
+.godot/
+
+# 调试截图输出
+_shots/
+
+# 系统文件
+*.tmp
+.DS_Store
+Thumbs.db

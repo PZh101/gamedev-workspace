@@ -7,6 +7,7 @@ signal back_requested
 var _display_opt: OptionButton
 var _size_opt: OptionButton
 var _vsync_check: CheckButton
+var _touch_check: CheckButton
 var _volume_slider: HSlider
 var _volume_value: Label
 
@@ -62,6 +63,13 @@ func _ready() -> void:
 	_vsync_check.toggled.connect(func(on: bool) -> void: UserSettings.set_vsync(on))
 	_add_row(vbox, "垂直同步", _vsync_check)
 
+	# 触屏虚拟按键：只在触屏设备（Android / 触摸屏电脑）显示，桌面不出现该项。
+	# 关闭后下次进入驾驶场景不再创建虚拟按键，桌面键鼠操作不受影响。
+	if TouchControls.supports_touch():
+		_touch_check = CheckButton.new()
+		_touch_check.toggled.connect(func(on: bool) -> void: UserSettings.set_touch_controls(on))
+		_add_row(vbox, "触屏虚拟按键", _touch_check)
+
 	# 主音量（即时生效，拖动即听见变化）
 	var volume_row := HBoxContainer.new()
 	volume_row.add_theme_constant_override("separation", 18)
@@ -99,7 +107,7 @@ func _ready() -> void:
 	vbox.add_child(reset_row)
 
 	var note := MenuUI.style_label(Label.new(), 16, MenuUI.COL_TEXT_DIM)
-	note.text = "设置即时生效，并自动保存到本地（user://settings.json）"
+	note.text = "设置即时生效（触屏虚拟按键下次进入驾驶时生效），并自动保存到本地（user://settings.json）"
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(note)
 
@@ -116,6 +124,8 @@ func _refresh() -> void:
 	_size_opt.select(UserSettings.window_size_index)
 	_size_opt.disabled = UserSettings.display_mode != 0
 	_vsync_check.button_pressed = UserSettings.vsync_enabled
+	if _touch_check != null:
+		_touch_check.button_pressed = UserSettings.touch_controls_enabled
 	_volume_slider.set_value_no_signal(UserSettings.master_volume)
 	_update_volume_label(UserSettings.master_volume)
 
