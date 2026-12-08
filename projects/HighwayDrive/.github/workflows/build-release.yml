@@ -34,11 +34,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android build-tools
-        run: sdkmanager --install "platform-tools" "build-tools;34.0.0"
+      # ubuntu-latest 自带 Android SDK；只需要补 build-tools（不再用 setup-android，
+      # 它默认安装的 legacy "tools" 包已从 SDK 仓库下架，会导致步骤失败）。
+      - name: Setup Android SDK build-tools
+        run: |
+          SDKMANAGER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platform-tools" "build-tools;34.0.0"
 
       - name: Resolve version
         id: ver
