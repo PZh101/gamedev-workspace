@@ -834,6 +834,13 @@
     "engine_lowpass_hz": 4500.0,
     "engine_eq_db": [3.0, 2.0, 1.0, 0.0, -1.0, -2.0]
   },
+  "touch": {
+    "enabled": true,
+    "button_scale": 1.0,
+    "opacity": 0.55,
+    "steer_strength": 1.0,
+    "pedal_strength": 1.0
+  },
   "debug": {
     "enabled": false
   }

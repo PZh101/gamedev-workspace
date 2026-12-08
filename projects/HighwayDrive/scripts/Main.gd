@@ -19,6 +19,7 @@ var _fuel_hud: FuelHUD
 var _damage: VehicleDamage
 var _damage_hud: DamageHUD
 var _facility_guide: FacilityGuide
+var _touch_controls: TouchControls
 
 func _enter_tree() -> void:
 	# 先回到基础配置，再按「关卡覆盖 < 用户设置」的顺序叠加；
@@ -41,6 +42,7 @@ func _ready() -> void:
 	_vehicle.initialize(_road)
 	_wire_wheel_effects()
 	_setup_gameplay()
+	_setup_touch_controls()
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
 	_vehicle.parking_changed.connect(_hud.on_parking_changed)
 	_vehicle.speed_changed.connect(_cockpit.set_speed_reading)
@@ -71,6 +73,9 @@ func _ready() -> void:
 	# 车身外观检查：-- --exterior-shot 从车外环绕拍若干张，用于验证"整台车"的完整性
 	if OS.get_cmdline_user_args().has("--exterior-shot"):
 		_capture_exterior_shots()
+	# 触屏控件自检：模拟两指「右转 + 油门」与一次手刹点按，截图后退出
+	if OS.get_cmdline_user_args().has("--touch-shot"):
+		_run_touch_shot()
 
 ## 轮下特效装配：挂在 Vehicle 下，监听地表状态与速度信号
 func _wire_wheel_effects() -> void:
@@ -446,6 +451,7 @@ func _toggle_pause() -> void:
 		["驾驶设置", _open_driving_settings],
 		["返回主菜单", _go_main_menu],
 	])
+	_refresh_touch_active()
 
 ## 恢复默认：重载基础配置后补上关卡覆盖，随后组件各自的信号处理会刷新参数
 func _on_driving_settings_changed(section: String) -> void:
@@ -468,6 +474,7 @@ func _open_driving_settings() -> void:
 	page.close_requested.connect(_close_driving_settings)
 	page.restart_requested.connect(_restart_from_settings)
 	_settings_layer.add_child(page)
+	_refresh_touch_active()
 
 func _close_driving_settings() -> void:
 	if _settings_layer != null:
@@ -475,6 +482,7 @@ func _close_driving_settings() -> void:
 		_settings_layer = null
 	if _pause_layer != null:
 		_pause_layer.visible = true
+	_refresh_touch_active()
 
 ## 服务区分布等生成期参数改完后重载本关（车辆与进度按新配置重新开始）
 func _restart_from_settings() -> void:
@@ -487,6 +495,7 @@ func _resume() -> void:
 	if _pause_layer != null:
 		_pause_layer.queue_free()
 		_pause_layer = null
+	_refresh_touch_active()
 
 func _on_level_completed() -> void:
 	get_tree().paused = true
@@ -495,6 +504,7 @@ func _on_level_completed() -> void:
 		["再来一次", _restart],
 		["返回主菜单", _go_main_menu],
 	])
+	_refresh_touch_active()
 
 ## 车损归零：暂停并弹出结算层，避免车辆继续前进
 func _on_vehicle_destroyed() -> void:
@@ -506,6 +516,7 @@ func _on_vehicle_destroyed() -> void:
 		["重新开始", _restart],
 		["返回主菜单", _go_main_menu],
 	])
+	_refresh_touch_active()
 
 func _restart() -> void:
 	get_tree().paused = false
@@ -517,6 +528,122 @@ func _go_main_menu() -> void:
 	AudioManager.set_ambient("wind", 0.0)
 	AudioManager.set_ambient("rain", 0.0)
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+# ---------------------------------------------------------------- 触屏与返回键
+
+func _setup_touch_controls() -> void:
+	if not TouchControls.should_enable():
+		return
+	_touch_controls = TouchControls.new()
+	_touch_controls.name = "TouchControls"
+	_hud.add_child(_touch_controls)
+	_refresh_touch_active()
+
+## 暂停 / 设置 / 结算任一弹层打开时都收起触屏控件并释放输入。
+func _refresh_touch_active() -> void:
+	if _touch_controls == null:
+		return
+	var active := (not get_tree().paused and _pause_layer == null
+		and _settings_layer == null and _win_layer == null)
+	_touch_controls.set_active(active)
+
+## Android 返回键：设置页 > 结算页 > 暂停页 > 打开暂停，逐级返回。
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_on_android_back()
+
+func _on_android_back() -> void:
+	if _loading_layer != null:
+		return
+	if _settings_layer != null:
+		_close_driving_settings()
+	elif _win_layer != null:
+		_go_main_menu()
+	elif _pause_layer != null:
+		_resume()
+	else:
+		_toggle_pause()
+
+# ---------------------------------------------------------------- 触屏自检
+
+## --touch-shot：模拟两指「右转 + 油门」，再点按一次手刹，校验动作分发与布局。
+func _run_touch_shot() -> void:
+	await get_tree().create_timer(0.6).timeout
+	if _touch_controls == null:
+		push_error("TOUCH_SELFTEST FAIL：TouchControls 未创建")
+		get_tree().quit(1)
+		return
+	var steer_pos := _touch_controls.get_button_center("steer_right")
+	var throttle_pos := _touch_controls.get_button_center("throttle")
+	var speed_before: float = _vehicle.get_speed()
+	_send_screen_touch(0, steer_pos, true)
+	_send_screen_touch(1, throttle_pos, true)
+	await get_tree().create_timer(0.9).timeout
+	var throttle_ok: bool = Input.is_action_pressed("throttle")
+	var steer_ok: bool = Input.get_axis("steer_left", "steer_right") > 0.5
+	var moved: bool = _vehicle.get_speed() > speed_before + 0.5
+	await _save_shot("touch_01_pressed")
+	_send_screen_touch(0, steer_pos, false)
+	_send_screen_touch(1, throttle_pos, false)
+	await get_tree().create_timer(0.3).timeout
+	var released_ok: bool = not Input.is_action_pressed("throttle")
+	await _save_shot("touch_02_released")
+
+	var parking_pos := _touch_controls.get_button_center("parking_brake")
+	_send_screen_touch(2, parking_pos, true)
+	await get_tree().create_timer(0.1).timeout
+	_send_screen_touch(2, parking_pos, false)
+	await get_tree().create_timer(0.3).timeout
+	var parking_ok: bool = _vehicle.is_parked()
+	await _save_shot("touch_03_parking")
+
+	# 停车环视：单指在画面中上部拖动，应切到 OrbitView 相机
+	await get_tree().create_timer(0.8).timeout
+	var look_point := get_viewport().get_visible_rect().size * Vector2(0.5, 0.4)
+	_send_screen_touch(4, look_point, true)
+	await get_tree().process_frame
+	for i in range(6):
+		_send_screen_drag(4, look_point + Vector2(18.0 * (i + 1), 0.0), Vector2(18.0, 0.0))
+	await get_tree().create_timer(0.1).timeout
+	var look_cam := get_viewport().get_camera_3d()
+	var look_ok: bool = look_cam != null and look_cam.name == "OrbitView"
+	await _save_shot("touch_04_look")
+	_send_screen_touch(4, look_point, false)
+	await get_tree().create_timer(0.3).timeout
+
+	# 点按暂停 → 触屏控件应隐藏并释放；再用返回键恢复
+	var pause_pos := _touch_controls.get_button_center("pause_game")
+	_send_screen_touch(3, pause_pos, true)
+	await get_tree().create_timer(0.1).timeout
+	_send_screen_touch(3, pause_pos, false)
+	await get_tree().create_timer(0.2).timeout
+	var paused_ok: bool = get_tree().paused and not _touch_controls.visible
+	_on_android_back()
+	await get_tree().create_timer(0.2).timeout
+	var resumed_ok: bool = not get_tree().paused and _touch_controls.visible
+
+	var pass_all: bool = (throttle_ok and steer_ok and moved and released_ok
+		and parking_ok and look_ok and paused_ok and resumed_ok)
+	print("TOUCH_SELFTEST %s throttle=%s steer=%s moved=%s released=%s parking=%s look=%s paused=%s resumed=%s" % [
+		"PASS" if pass_all else "FAIL", throttle_ok, steer_ok, moved, released_ok,
+		parking_ok, look_ok, paused_ok, resumed_ok])
+	get_tree().quit(0 if pass_all else 1)
+
+
+func _send_screen_touch(index: int, position: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = position
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+func _send_screen_drag(index: int, position: Vector2, relative: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = position
+	event.relative = relative
+	Input.parse_input_event(event)
 
 ## 通用弹层：半透明遮罩 + 面板 + 标题 + 按钮组（暂停态下可用）
 func _build_overlay(title: String, actions: Array) -> CanvasLayer:

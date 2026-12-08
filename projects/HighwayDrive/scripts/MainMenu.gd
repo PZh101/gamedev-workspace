@@ -8,6 +8,7 @@ enum Page { HOME, LEVELS, HELP, SETTINGS, DRIVING }
 const MAIN_SCENE := "res://scenes/Main.tscn"
 const VERSION_TEXT := "公路驾驶 v0.2"
 const HINT_TEXT := "↑ ↓ 选择　Enter 确认　Esc 返回"
+const HINT_TEXT_TOUCH := "点按选择　返回键返回"
 
 var _pages := {}
 var _current_page: Control
@@ -129,7 +130,7 @@ func _build_home_page() -> void:
 	_home_root.add_child(version)
 
 	var hint := MenuUI.style_label(Label.new(), 16, Color(0.45, 0.52, 0.62))
-	hint.text = HINT_TEXT
+	hint.text = HINT_TEXT_TOUCH if TouchControls.should_enable() else HINT_TEXT
 	hint.anchor_left = 0.55
 	hint.anchor_right = 0.98
 	hint.anchor_top = 0.96
@@ -219,12 +220,22 @@ func _close_quit_confirm() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if _quit_overlay != null:
-			_close_quit_confirm()
-		elif _current_page == _pages[Page.HOME]:
-			_open_quit_confirm()
-		else:
-			_go_home()
+		_handle_back()
+
+## Android 返回键：二级页逐级返回，首页弹退出确认（不再直接退出 App）。
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back()
+
+func _handle_back() -> void:
+	if _pages.is_empty():
+		return
+	if _quit_overlay != null:
+		_close_quit_confirm()
+	elif _current_page == _pages[Page.HOME]:
+		_open_quit_confirm()
+	else:
+		_go_home()
 
 func _on_level_selected(level: Dictionary) -> void:
 	LevelManager.start_level(level)

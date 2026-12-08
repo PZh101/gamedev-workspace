@@ -11,8 +11,10 @@ config_version=5
 [application]
 
 config/name="公路驾驶"
+config/icon="res://assets/icons/icon_512.png"
 run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.2", "GL Compatibility")
+config/quit_on_go_back=false
 boot_splash/bg_color=Color(0.024, 0.043, 0.086, 1)
 boot_splash/show_image=false
 
@@ -32,6 +34,8 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=0
+window/energy_saving/keep_screen_on=true
 
 [gui]
 
@@ -88,5 +92,6 @@ pause_game={
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
 anti_aliasing/quality/screen_space_aa=1

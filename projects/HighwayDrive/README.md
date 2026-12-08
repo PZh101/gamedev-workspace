@@ -5,8 +5,8 @@
 ## 基本信息
 
 - 引擎版本：Godot 4.2.2-stable
-- 入口场景：`res://scenes/Main.tscn`
-- 目标平台：Windows 桌面（暂未配置导出）
+- 入口场景：`res://scenes/MainMenu.tscn`
+- 目标平台：Windows / Linux（x86_64）/ Android（arm64-v8a，minSdk 21，targetSdk 34）
 - 分辨率：1280×720
 
 ## 玩法
@@ -55,8 +55,28 @@
 | C | 切换驾驶舱 / 追尾视角 |
 | 鼠标右键（驻车停稳时） | 按住拖动绕车环视，滚轮缩放，松开回正 |
 | Esc | 暂停菜单（继续行驶 / 驾驶设置 / 返回主菜单） |
+| 触屏：左下 ◀ / ▶ | 左右转向；手指可从一侧滑到另一侧直接换向 |
+| 触屏：右下 油门 / 刹车 | 按住给油 / 刹车；停稳后继续按住刹车即倒车 |
+| 触屏：右侧 暂停 / 视角 / 拍照 / 手刹 | 点按对应功能 |
+| 触屏：画面中上部单指拖动 | 驻车停稳后绕车环视；双指捏合缩放 |
+| Android 返回键 | 设置 → 结算 → 暂停 → 打开暂停，逐级返回；主菜单首页弹退出确认 |
 
 以上驾驶按键均可在「驾驶设置 → 按键」中改绑（暂停键也可改，默认 Esc），设置随 `user://driving_settings.json` 保存。
+
+## 触屏控件
+
+- 默认只在移动端或触摸屏设备显示；桌面调试可用 `--touch-controls` 强制显示，`--no-touch-controls` 关闭。
+- 支持多指同时操作（转向 + 油门/刹车）；按到按钮后手指滑到另一个转向键会直接换向。
+- 驻车停稳后，在画面中上部空白区单指拖动环视、双指捏合缩放；触点落在虚拟按键上不会触发环视。
+- 布局常量在 `scripts/touch/TouchConstants.gd`，可调项在 `config/game_config.json` 的 `touch` 组。
+- 桌面自检：
+
+```powershell
+./engine/godot-4.2.2-stable/Godot_v4.2.2-stable_win64_console.exe --path projects/HighwayDrive --fixed-fps 60 -- --touch-controls --touch-shot
+```
+
+会模拟两指「右转 + 油门」、手刹点按、触摸环视、暂停与返回键恢复，输出
+`TOUCH_SELFTEST PASS/FAIL` 并截图到 `_shots/touch_01_pressed.png` ~ `touch_04_look.png`。
 
 ## 配置
 
@@ -136,6 +156,8 @@
 | audio | `sfx_volume` / `ambient_volume` / `ui_volume` | 音效 / 环境音 / UI 音量（0~1，各自独立总线） |
 | audio | `engine_volume` / `engine_pitch_min` / `engine_pitch_max` | 引擎声音量 / 音调随速度变化的上下限 |
 | audio | `engine_lowpass_hz` / `engine_eq_db` | 引擎专用总线的低通截止频率 / 六段均衡增益（32/100/320/1k/3.2k/10k Hz，dB），用于压高频"哒哒"感、抬低频 |
+| touch | `enabled` / `button_scale` / `opacity` | 触屏控件总开关 / 按钮整体缩放 / 未按下时的透明度 |
+| touch | `steer_strength` / `pedal_strength` | 虚拟转向键与踏板按到底时的输入强度（0.1~1.0） |
 
 音效素材全部为 **CC0**，来源与逐条授权记录见 `assets/audio/LICENSES.md`；
 `scripts/AudioManager.gd` 为 autoload 单例（UI 点击音在 `MenuUI.style_button` 一处统一挂接，
@@ -290,6 +312,9 @@ scripts/
 车外环绕检查图 5 张（`ext_01_front34` ~ `ext_05_cabin`），用于验证"整台车是否紧凑完整、有没有拼装感"，
 由调试参数自动生成：`Godot_..._win64.exe --path <项目> -- --exterior-shot`。
 
+触屏控件自检 4 张截图（`touch_01_pressed` ~ `touch_04_look`），由调试参数自动生成：
+`Godot_..._win64_console.exe --path <项目> --fixed-fps 60 -- --touch-controls --touch-shot`。
+
 ## 启动验证
 
 在仓库根目录执行：
@@ -297,6 +322,45 @@ scripts/
 ```powershell
 ./tools/run_game.ps1 -Project HighwayDrive
 ```
+
+## 多平台导出
+
+`tools/build_game.ps1` 会先导入资源、跑一次主场景校验，再按平台导出：
+
+```powershell
+./tools/build_game.ps1 -Project HighwayDrive                            # Windows
+./tools/build_game.ps1 -Project HighwayDrive -Platform Linux            # Linux x86_64
+./tools/build_game.ps1 -Project HighwayDrive -Platform Android -Configuration debug
+./tools/build_game.ps1 -Project HighwayDrive -Platform All              # 三平台
+```
+
+产物都在 `build/HighwayDrive/`：
+
+| 平台 | 预设 | 产物 |
+| --- | --- | --- |
+| Windows | `Windows Desktop` | `HighwayDrive.exe` + `HighwayDrive.pck` |
+| Linux | `Linux/X11` | `HighwayDrive.x86_64` + `HighwayDrive.pck`（pck 必须与可执行文件同目录） |
+| Android | `Android` | `HighwayDrive.apk`；`-Configuration debug` 为 `HighwayDrive-debug.apk` |
+
+前置条件与约定：
+
+- 导出模板位于 `%APPDATA%/Godot/export_templates/4.2.2.stable/`。缺少时可用
+  `node tools/fetch_export_template.mjs <模板目录> templates/linux_release.x86_64 templates/android_release.apk ...`
+  只拉需要的成员（Android 模板较大，release 约 81 MB、debug 约 96 MB）。
+- Android 需要先在编辑器设置里配置 Android SDK、Java SDK 与 debug keystore。本机已配置
+  JDK 21 + SDK 36/37 + `~/.android/debug.keystore`；Android 预设要求项目开启
+  `rendering/textures/vram_compression/import_etc2_astc=true`（已开启）。
+- Android 发行包必须签名。未传 `-AndroidKeystore` 时脚本会退回本机 `debug.keystore`
+  （可侧载测试，**不能上架**）；正式发布请显式传入自己的 release keystore：
+  `-AndroidKeystore <path> -AndroidKeystoreUser <alias> -AndroidKeystorePassword <pass>`。
+- 应用图标由 `tools/make_icons.ps1` 生成：`assets/icons/icon_512.png`（桌面/项目图标）、
+  `icon_192.png`（传统启动图标）、`icon_fg_432.png` / `icon_bg_432.png`（自适应前景/背景）。
+- Android 预设包名为 `com.highwaydrive.game`、versionCode 1 / versionName 1.0；
+  上架前需改成自己的唯一包名并递增版本。
+
+> Android 触屏驾驶控件已接入：左下转向、右下油门/刹车、右侧暂停/视角/拍照/手刹；
+> 驻车停稳后可在画面中上部单指拖动环视、双指捏合缩放；系统返回键逐级返回。
+> 桌面调试用 `--touch-controls` 强制显示，`--touch-shot` 可跑一次两指自检并截图。
 
 ## 无人值守自动验收
 

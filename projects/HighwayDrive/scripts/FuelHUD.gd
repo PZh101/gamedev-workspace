@@ -35,24 +35,24 @@ func _build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# 右下：油量标签 + 进度条
+	# 左上：油量标签 + 进度条（速度文字下方），右下角让位给触屏踏板
 	var box := VBoxContainer.new()
 	box.name = "FuelBox"
-	box.anchor_left = 1.0
-	box.anchor_right = 1.0
-	box.anchor_top = 1.0
-	box.anchor_bottom = 1.0
-	box.offset_left = -268.0
-	box.offset_right = -24.0
-	box.offset_top = -98.0
-	box.offset_bottom = -24.0
+	box.anchor_left = 0.0
+	box.anchor_right = 0.0
+	box.anchor_top = 0.0
+	box.anchor_bottom = 0.0
+	box.offset_left = 24.0
+	box.offset_right = 268.0
+	box.offset_top = 58.0
+	box.offset_bottom = 132.0
 	box.alignment = BoxContainer.ALIGNMENT_END
 	box.add_theme_constant_override("separation", 4)
 	add_child(box)
 
 	_label = Label.new()
 	_label.name = "FuelLabel"
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_label.add_theme_font_size_override("font_size", 18)
 	_label.add_theme_color_override("font_color", COLOR_NORMAL)
 	_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))

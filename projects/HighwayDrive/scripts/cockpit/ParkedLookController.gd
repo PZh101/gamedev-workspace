@@ -31,6 +31,11 @@ var _max_distance := 14.0
 var _sensitivity := 1.0
 var _zoom_enabled := true
 var _tween: Tween
+# 触屏环视：单指拖动绕车，双指捏合缩放；触摸索引单独记录，避免与虚拟按键抢手指
+var _look_touch := -1
+var _pinch_touch := -1
+var _pinch_distance := 0.0
+var _touch_positions := {}  # int touch_index -> Vector2
 
 func setup(rig: VehicleCameraRig, vehicle) -> void:
 	_rig = rig
@@ -73,6 +78,15 @@ func _on_parking_changed(active: bool) -> void:
 # ---------------------------------------------------------------- 输入
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_handle_screen_touch(event)
+		return
+	if event is InputEventScreenDrag:
+		_handle_screen_drag(event)
+		return
+	# 手机上触摸已被显式处理，忽略引擎模拟出来的鼠标，避免同一手势转两次
+	if OS.has_feature("mobile"):
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -95,6 +109,62 @@ func _input(event: InputEvent) -> void:
 
 func _can_look() -> bool:
 	return _vehicle != null and _vehicle.is_parked() and absf(_vehicle.get_speed()) <= 0.35
+
+
+# ---------------------------------------------------------------- 触屏
+
+func _handle_screen_touch(touch: InputEventScreenTouch) -> void:
+	if touch.pressed:
+		_touch_positions[touch.index] = touch.position
+		if _look_touch == -1:
+			if not _can_look() or not _is_look_point(touch.position):
+				return
+			_look_touch = touch.index
+			if _active:
+				_dragging = true
+			else:
+				_begin()
+		elif _pinch_touch == -1 and _zoom_enabled and _look_touch != touch.index:
+			_pinch_touch = touch.index
+			_pinch_distance = _touch_positions[_look_touch].distance_to(touch.position)
+	else:
+		_touch_positions.erase(touch.index)
+		if touch.index == _look_touch:
+			_look_touch = -1
+			if _active:
+				_end()
+		elif touch.index == _pinch_touch:
+			_pinch_touch = -1
+			_pinch_distance = 0.0
+
+
+func _handle_screen_drag(drag: InputEventScreenDrag) -> void:
+	_touch_positions[drag.index] = drag.position
+	if drag.index == _look_touch and _active and _dragging and _pinch_touch == -1:
+		_yaw = fposmod(_yaw - drag.relative.x * 0.007 * _sensitivity, TAU)
+		_pitch = clampf(_pitch + drag.relative.y * 0.005 * _sensitivity, -0.1, 1.25)
+		_apply_orbit_now()
+	if (_pinch_touch != -1 and _zoom_enabled
+			and (drag.index == _look_touch or drag.index == _pinch_touch)):
+		var a: Vector2 = _touch_positions.get(_look_touch, Vector2.ZERO)
+		var b: Vector2 = _touch_positions.get(_pinch_touch, Vector2.ZERO)
+		var distance := a.distance_to(b)
+		if _pinch_distance > 0.0:
+			_distance = clampf(_distance - (distance - _pinch_distance) * 0.02,
+				_min_distance, _max_distance)
+			_apply_orbit_now()
+		_pinch_distance = distance
+
+
+## 画面中上部空白区：避开左下转向、右下踏板与右侧功能键。
+func _is_look_point(point: Vector2) -> bool:
+	if TouchControls.point_over_button(point):
+		return false
+	var view := get_viewport().get_visible_rect().size
+	if view.x <= 0.0 or view.y <= 0.0:
+		return false
+	return (point.x > view.x * 0.12 and point.x < view.x * 0.88
+		and point.y > view.y * 0.08 and point.y < view.y * 0.72)
 
 func _zoom(direction: float) -> void:
 	_distance = clampf(_distance - direction * 0.8, _min_distance, _max_distance)
@@ -123,6 +193,10 @@ func _begin() -> void:
 		0.0, 1.0, BEGIN_BLEND).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _end() -> void:
+	_look_touch = -1
+	_pinch_touch = -1
+	_pinch_distance = 0.0
+	_touch_positions.clear()
 	if not _active:
 		return
 	_active = false

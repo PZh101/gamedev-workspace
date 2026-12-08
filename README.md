@@ -35,6 +35,8 @@
 ```
 
 `build_game.ps1` 在有 `export_presets.cfg` 时导出到 `build/<项目名>/`，否则只做资源导入与脚本校验。
+用 `-Platform Windows|Linux|Android|All` 选择目标平台，用 `-Configuration release|debug` 选择发行/调试模板。
+`tools/make_icons.ps1` 可生成项目的桌面图标与 Android 自适应启动图标。
 
 ## 新增项目
 
