@@ -1,9 +1,9 @@
 extends Control
-## 主菜单控制器：页面状态机（首页 / 关卡选择 / 帮助 / 设置）与退出确认弹窗。
+## 主菜单控制器：页面状态机（首页 / 关卡选择 / 排名 / 帮助 / 设置）与退出确认弹窗。
 ## 样式统一来自 MenuUI，背景为动态夜景公路 shader（MenuBackground）。
 ## Esc 键作为"返回上一级"的全局导航：弹窗 > 二级页 > 首页触发退出确认。
 
-enum Page { HOME, LEVELS, HELP, SETTINGS, DRIVING }
+enum Page { HOME, LEVELS, RANKING, HELP, SETTINGS, DRIVING }
 
 const MAIN_SCENE := "res://scenes/Main.tscn"
 const VERSION_TEXT := "公路驾驶 v0.5.1"
@@ -20,16 +20,19 @@ func _ready() -> void:
 	_add_background()
 	_build_home_page()
 	var levels_page := _attach_page(LevelsPage.new())
+	var ranking_page := _attach_page(RankingPage.new())
 	var help_page := _attach_page(HelpPage.new())
 	var settings_page := _attach_page(SettingsPage.new())
 	var driving_page := _attach_page(DrivingSettingsPage.new())
 	_pages[Page.HOME] = _home_root
 	_pages[Page.LEVELS] = levels_page
+	_pages[Page.RANKING] = ranking_page
 	_pages[Page.HELP] = help_page
 	_pages[Page.SETTINGS] = settings_page
 	_pages[Page.DRIVING] = driving_page
 	levels_page.level_selected.connect(_on_level_selected)
 	levels_page.back_requested.connect(_go_home)
+	ranking_page.back_requested.connect(_go_home)
 	help_page.back_requested.connect(_go_home)
 	settings_page.back_requested.connect(_go_home)
 	driving_page.close_requested.connect(_go_home)
@@ -112,6 +115,8 @@ func _build_home_page() -> void:
 
 	_start_btn = _make_home_button(menu_box, "开始游戏", 26, 60.0, true)
 	_start_btn.pressed.connect(func() -> void: _show_page(Page.LEVELS))
+	var ranking_btn := _make_home_button(menu_box, "排名", 22, 52.0)
+	ranking_btn.pressed.connect(func() -> void: _show_page(Page.RANKING))
 	var help_btn := _make_home_button(menu_box, "游戏帮助", 22, 52.0)
 	help_btn.pressed.connect(func() -> void: _show_page(Page.HELP))
 	var settings_btn := _make_home_button(menu_box, "游戏设置", 22, 52.0)
@@ -294,6 +299,7 @@ func _capture_debug_shots() -> void:
 	var pages := {
 		"menu_home": Page.HOME,
 		"menu_levels": Page.LEVELS,
+		"menu_ranking": Page.RANKING,
 		"menu_help": Page.HELP,
 		"menu_settings": Page.SETTINGS,
 	}

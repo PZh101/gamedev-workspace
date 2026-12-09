@@ -29,16 +29,16 @@ enum State { NORMAL, LOW, EMPTY }
 var state: State = State.NORMAL
 
 var _zones: Array = []
-var _fuel := 100.0
-var _capacity := 100.0
-var _base_drain := 0.10
-var _speed_drain := 0.35
-var _throttle_drain := 0.55
+var _fuel := 50.0
+var _capacity := 50.0
+var _base_drain := 0.0004
+var _speed_drain := 0.0012
+var _throttle_drain := 0.00125
 var _drain_scale := 1.0
-var _refuel_rate := 18.0
-var _low_threshold := 20.0
+var _refuel_rate := 0.75
+var _low_threshold := 6.0
 var _stop_speed_max := 1.0
-var _base_speed := 113.9
+var _base_speed := 50.0
 var _refueling := false
 var _in_zone: Dictionary = {}
 var _prompt_text := ""
@@ -60,16 +60,16 @@ func setup(zones: Array) -> void:
 	refueling_changed.emit(false)
 
 func _load_config() -> void:
-	_capacity = maxf(float(ConfigManager.get_value("fuel", "capacity", 100.0)), 1.0)
-	_base_drain = float(ConfigManager.get_value("fuel", "base_drain", 0.10))
-	_speed_drain = float(ConfigManager.get_value("fuel", "speed_drain", 0.35))
-	_throttle_drain = float(ConfigManager.get_value("fuel", "throttle_drain", 0.55))
+	_capacity = maxf(float(ConfigManager.get_value("fuel", "capacity", 50.0)), 1.0)
+	_base_drain = float(ConfigManager.get_value("fuel", "base_drain", 0.0004))
+	_speed_drain = float(ConfigManager.get_value("fuel", "speed_drain", 0.0012))
+	_throttle_drain = float(ConfigManager.get_value("fuel", "throttle_drain", 0.00125))
 	_drain_scale = maxf(float(ConfigManager.get_value("fuel", "drain_scale", 1.0)), 0.0)
-	_refuel_rate = maxf(float(ConfigManager.get_value("fuel", "refuel_rate", 18.0)), 0.0)
+	_refuel_rate = maxf(float(ConfigManager.get_value("fuel", "refuel_rate", 0.75)), 0.0)
 	_stop_speed_max = float(ConfigManager.get_value("fuel", "stop_speed_max", 1.0))
-	_base_speed = maxf(float(ConfigManager.get_value("vehicle", "base_speed", 113.9)), 1.0)
+	_base_speed = maxf(float(ConfigManager.get_value("vehicle", "base_speed", 50.0)), 1.0)
 	# 低油阈值不能超过油箱容量，否则一开局就是低油
-	_low_threshold = clampf(float(ConfigManager.get_value("fuel", "low_threshold", 20.0)), 0.0, _capacity)
+	_low_threshold = clampf(float(ConfigManager.get_value("fuel", "low_threshold", 6.0)), 0.0, _capacity)
 
 ## 设置页改动后重读油耗参数；油量不重置，只把超出新容量的部分裁掉
 func apply_settings() -> void:

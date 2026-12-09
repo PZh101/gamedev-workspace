@@ -7,18 +7,21 @@ extends Node
 ##   · 打不开库时降级为内存模式（照常可玩，只是不落盘），绝不因存储问题让游戏崩；
 ##   · 写入记录与加币放在同一个事务里，避免"记了成绩没给币"。
 ##
-## 表结构（schema 1）：
+## 表结构（schema 2）：
 ##   meta          key/value，记录 schema 版本
 ##   level_records level_id 主键，best_stars / best_time / best_avg_speed / plays
 ##   wallet        单行（id = 1），coins 余额
+##   run_history   每次结算一行：关卡 / 得分 / 星级 / 里程 / 用时 / 时间
 
 const DB_PATH := "user://progress.db"
-const SCHEMA_VERSION := "1"
+const SCHEMA_VERSION := "2"
+const HISTORY_MEMORY_LIMIT := 200
 
 var _db: SQLite
 var _open_ok := false
 var _coins := 0
 var _records: Dictionary = {}
+var _history: Array = []
 
 func _ready() -> void:
 	_open()
@@ -51,6 +54,22 @@ func get_record(level_id: String) -> Dictionary:
 		"plays": int(row.get("plays", 0)),
 	}
 
+## 历史单局排名：总分降序 → 用时升序 → 记录 ID 降序。
+## level_id 为空表示全部关卡；limit <= 0 表示不截断。
+func get_rankings(level_id: String = "", limit: int = 20) -> Array:
+	var rows: Array = []
+	if _open_ok and _db != null and _table_exists("run_history"):
+		var where := "" if level_id.is_empty() else "level_id = '%s'" % _quote(level_id)
+		rows = _db.select_rows("run_history", where, ["*"])
+	else:
+		for row: Dictionary in _history:
+			if level_id.is_empty() or str(row.get("level_id", "")) == level_id:
+				rows.append(row.duplicate(true))
+	rows.sort_custom(_history_before)
+	if limit > 0 and rows.size() > limit:
+		rows.resize(limit)
+	return rows
+
 ## 结算入账：更新最佳成绩 + 发放奖励，返回入账结果摘要。
 ## result 来自 ScoreCalculator.evaluate()。
 func apply_run(level_id: String, result: Dictionary) -> Dictionary:
@@ -76,6 +95,7 @@ func apply_run(level_id: String, result: Dictionary) -> Dictionary:
 	}
 	var balance := maxi(_coins + earned, 0)
 	_write_run(level_id, row, balance)
+	_write_history(level_id, result)
 	_records[level_id] = row
 	_coins = balance
 	return {
@@ -102,15 +122,12 @@ func _open() -> void:
 	_load_cache()
 
 func _ensure_schema() -> void:
+	var found := ""
 	if _table_exists("meta"):
 		var rows: Array = _db.select_rows("meta", "key = 'schema'", ["value"])
-		var found := ""
 		if not rows.is_empty():
 			var first: Dictionary = rows[0]
 			found = str(first.get("value", ""))
-		if found != SCHEMA_VERSION:
-			push_warning("ProgressStore: 数据库 schema 版本为 %s，当前代码期望 %s；按现有表继续读写" % [found, SCHEMA_VERSION])
-		return
 	if not _table_exists("level_records"):
 		_db.create_table("level_records", {
 			"level_id": {"data_type": "text", "primary_key": true, "not_null": true},
@@ -124,11 +141,32 @@ func _ensure_schema() -> void:
 			"id": {"data_type": "int", "primary_key": true, "not_null": true},
 			"coins": {"data_type": "int", "not_null": true},
 		})
-	_db.create_table("meta", {
-		"key": {"data_type": "text", "primary_key": true, "not_null": true},
-		"value": {"data_type": "text", "not_null": true},
-	})
-	_db.insert_row("meta", {"key": "schema", "value": SCHEMA_VERSION})
+	if not _table_exists("run_history"):
+		_db.create_table("run_history", {
+			"id": {"data_type": "int", "primary_key": true, "auto_increment": true, "not_null": true},
+			"level_id": {"data_type": "text", "not_null": true},
+			"level_name": {"data_type": "text", "not_null": true},
+			"total_score": {"data_type": "real", "not_null": true},
+			"stars": {"data_type": "int", "not_null": true},
+			"completed": {"data_type": "int", "not_null": true},
+			"distance": {"data_type": "real", "not_null": true},
+			"elapsed": {"data_type": "real", "not_null": true},
+			"avg_speed": {"data_type": "real", "not_null": true},
+			"scrapes": {"data_type": "int", "not_null": true},
+			"collisions": {"data_type": "int", "not_null": true},
+			"captures": {"data_type": "int", "not_null": true},
+			"coins": {"data_type": "int", "not_null": true},
+			"created_at": {"data_type": "text", "not_null": true},
+		})
+	if not _table_exists("meta"):
+		_db.create_table("meta", {
+			"key": {"data_type": "text", "primary_key": true, "not_null": true},
+			"value": {"data_type": "text", "not_null": true},
+		})
+	if found.is_empty():
+		_db.insert_row("meta", {"key": "schema", "value": SCHEMA_VERSION})
+	elif found != SCHEMA_VERSION:
+		_db.update_rows("meta", "key = 'schema'", {"value": SCHEMA_VERSION})
 
 func _table_exists(table: String) -> bool:
 	var rows: Array = _db.select_rows(
@@ -157,6 +195,30 @@ func _load_cache() -> void:
 
 # ---------------------------------------------------------------- 写入
 
+func _write_history(level_id: String, result: Dictionary) -> void:
+	var row := {
+		"level_id": level_id,
+		"level_name": _level_name(level_id),
+		"total_score": clampf(float(result.get("total", 0.0)), 0.0, 1.0),
+		"stars": clampi(int(result.get("stars", 0)), 0, 3),
+		"completed": 1 if bool(result.get("completed", false)) else 0,
+		"distance": maxf(float(result.get("distance", 0.0)), 0.0),
+		"elapsed": maxf(float(result.get("elapsed", 0.0)), 0.0),
+		"avg_speed": maxf(float(result.get("avg_speed", 0.0)), 0.0),
+		"scrapes": maxi(int(result.get("scrapes", 0)), 0),
+		"collisions": maxi(int(result.get("collisions", 0)), 0),
+		"captures": maxi(int(result.get("captures", 0)), 0),
+		"coins": maxi(int(result.get("coins", 0)), 0),
+		"created_at": Time.get_datetime_string_from_system(false, true),
+	}
+	_history.append(row)
+	if _history.size() > HISTORY_MEMORY_LIMIT:
+		_history.pop_front()
+	if _db == null or not _open_ok:
+		return
+	if not _db.insert_row("run_history", row):
+		push_warning("ProgressStore: 历史成绩写入失败（level=%s）" % level_id)
+
 func _write_run(level_id: String, row: Dictionary, balance: int) -> void:
 	if _db == null or not _open_ok:
 		return
@@ -179,6 +241,29 @@ func _write_wallet(balance: int) -> void:
 		return
 	if not _db.update_rows("wallet", "id = 1", {"coins": balance}):
 		push_warning("ProgressStore: 钱包写入失败")
+
+func _level_name(level_id: String) -> String:
+	if level_id == "free":
+		return "无尽公路"
+	for level: Dictionary in ConfigManager.get_section("levels", []):
+		if str(level.get("id", "")) == level_id:
+			return str(level.get("name", level_id))
+	return level_id
+
+func _history_before(a: Dictionary, b: Dictionary) -> bool:
+	var score_a := float(a.get("total_score", 0.0))
+	var score_b := float(b.get("total_score", 0.0))
+	if not is_equal_approx(score_a, score_b):
+		return score_a > score_b
+	var time_a := float(a.get("elapsed", 0.0))
+	var time_b := float(b.get("elapsed", 0.0))
+	if time_a > 0.0 and time_b > 0.0 and not is_equal_approx(time_a, time_b):
+		return time_a < time_b
+	var date_a := str(a.get("created_at", ""))
+	var date_b := str(b.get("created_at", ""))
+	if date_a != date_b:
+		return date_a > date_b
+	return int(a.get("id", 0)) > int(b.get("id", 0))
 
 ## SQL 字符串字面量转义：单引号翻倍。level_id 来自配置，仍然转义以防万一。
 func _quote(text: String) -> String:

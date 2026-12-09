@@ -8,14 +8,16 @@ extends Node
 var _stats: RunStats
 var _level_id := "free"
 var _goal_meters := 0.0
+var _distance_scale := 1.0
 var _finalized := false
 var _last_result: Dictionary = {}
 
 ## vehicle / fuel / tracker / traffic 允许为 null（对应机制被关闭的关卡）
 func setup(vehicle: Node, fuel: Node, tracker: Node, level_id: String, goal_meters: float,
-		traffic: Node = null) -> void:
+		traffic: Node = null, distance_scale: float = 1.0) -> void:
 	_level_id = level_id
 	_goal_meters = maxf(goal_meters, 0.0)
+	_distance_scale = maxf(distance_scale, 0.001)
 	_stats = RunStats.new()
 	_stats.name = "RunStats"
 	add_child(_stats)
@@ -42,7 +44,7 @@ func finalize(completed: bool) -> Dictionary:
 	var config: Variant = ConfigManager.get_section("scoring", {})
 	if not (config is Dictionary):
 		config = {}
-	var result := ScoreCalculator.evaluate(stats, _goal_meters, completed, config)
+	var result := ScoreCalculator.evaluate(stats, _goal_meters, completed, config, _distance_scale)
 	var applied := ProgressStore.apply_run(_level_id, result)
 	for key: String in applied:
 		result[key] = applied[key]

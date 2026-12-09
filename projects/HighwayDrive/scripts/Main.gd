@@ -51,8 +51,9 @@ func _ready() -> void:
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
 	_vehicle.parking_changed.connect(_hud.on_parking_changed)
 	_vehicle.speed_changed.connect(_cockpit.set_speed_reading)
+	_vehicle.throttle_changed.connect(_cockpit.set_throttle_reading)
 	_vehicle.acceleration_changed.connect(_cockpit.set_accel_reading)
-	_vehicle.distance_changed.connect(_cockpit.set_odometer_reading)
+	_vehicle.distance_changed.connect(_on_odometer_changed)
 	_vehicle.distance_changed.connect(LevelManager.update_distance)
 	_vehicle.steer_changed.connect(_cockpit.set_steer_visual)
 	_vehicle.state_changed.connect(_cockpit.set_vehicle_state)
@@ -84,6 +85,9 @@ func _ready() -> void:
 	# 交通车辆自检：-- --traffic-shot 打印车辆数量与最近一辆车的相对位置后退出
 	if OS.get_cmdline_user_args().has("--traffic-shot"):
 		_run_traffic_shot()
+	# 引擎声自检：-- --engine-audio-shot 采样引擎声分层，验证怠速常驻与转速交叉淡化
+	if OS.get_cmdline_user_args().has("--engine-audio-shot"):
+		_run_engine_audio_shot()
 
 ## 轮下特效装配：挂在 Vehicle 下，监听地表状态与速度信号
 func _wire_wheel_effects() -> void:
@@ -130,7 +134,8 @@ func _setup_gameplay() -> void:
 	# 车机屏导航：用同一份设施数据算「下一服务区 / 下一未收录观景点」的沿路距离
 	_facility_guide = FacilityGuide.new()
 	_facility_guide.setup(
-		_road.get_services(), _road.get_viewpoints(), _road.get_route_length())
+		_road.get_services(), _road.get_viewpoints(), _road.get_route_length(),
+		LevelManager.get_distance_scale())
 	_vehicle.distance_changed.connect(_on_distance_for_screen)
 	_on_distance_for_screen(0.0)
 	# 交通车辆：道路生成完成后装配（关闭时内部直接返回，不创建车辆）
@@ -149,12 +154,15 @@ func _setup_settlement() -> void:
 	var goal_meters := 0.0
 	if not LevelManager.current.is_empty():
 		level_id = str(LevelManager.current.get("id", "free"))
-		goal_meters = float(LevelManager.current.get("goal_value", 0.0)) \
-			* float(LevelManager.current.get("meters_per_unit", 1.0))
+		goal_meters = LevelManager.get_goal_meters()
 	_settlement = RunSettlement.new()
 	_settlement.name = "RunSettlement"
 	add_child(_settlement)
-	_settlement.setup(_vehicle, _fuel, _viewpoint_tracker, level_id, goal_meters, _traffic)
+	_settlement.setup(_vehicle, _fuel, _viewpoint_tracker, level_id, goal_meters, _traffic,
+		LevelManager.get_distance_scale())
+
+func _on_odometer_changed(distance: float) -> void:
+	_cockpit.set_odometer_reading(LevelManager.get_display_meters(distance))
 
 ## 每物理帧推进玩法逻辑；耗尽燃油时把车辆动力切到跛行模式
 func _physics_process(delta: float) -> void:
@@ -169,9 +177,12 @@ func _physics_process(delta: float) -> void:
 	if _fuel != null:
 		_fuel.update(delta, pos, speed, Input.get_action_strength("throttle"))
 		var power_scale := 1.0
+		var limp_cap := -1.0
 		if _fuel.is_empty():
 			power_scale = float(ConfigManager.get_value("fuel", "limp_power_scale", 0.25))
+			limp_cap = float(ConfigManager.get_value("fuel", "limp_max_speed", 22.22))
 		_vehicle.set_power_scale(power_scale)
+		_vehicle.set_limp_speed_cap(limp_cap)
 	if _damage != null:
 		_damage.update(delta, speed, _vehicle.is_boundary_hit())
 	if _traffic != null:
@@ -228,53 +239,21 @@ func _run_auto_drive() -> void:
 	await get_tree().process_frame
 	get_tree().quit()
 
-## 交通车辆自检：跑一小段直行，打印车辆数量与最近车辆相对位置，并截一张图；
-## 随后在正前方同一车道注入一辆慢车，验证命中后玩家确实减速且信号只发一次。
-## 供无人值守验证"车真的生成在路上、位姿与朝向正确、碰撞链路通"。
+## 交通车辆自检：-- --traffic-shot 造场景并打印跟车 / 追尾 / 被撞恢复的结论
 func _run_traffic_shot() -> void:
-	await get_tree().create_timer(0.6).timeout
-	Input.action_press("throttle", 1.0)
-	await get_tree().create_timer(2.5).timeout
-	await _save_shot("traffic_01_drive")
-	var count := _traffic.get_vehicle_count() if _traffic != null else -1
-	var nearest := ""
-	var best := INF
-	var types: Array[String] = []
-	if _traffic != null:
-		var player_mileage: float = _traffic.get_player_mileage()
-		for v in _traffic.get_vehicles():
-			types.append(v.type_id)
-			var rel := v.ahead_of(player_mileage)
-			if absf(rel) < absf(best):
-				best = rel
-				nearest = "%s lateral=%.2f speed=%.1f dir=%d" % [
-					v.type_id, v.lateral, v.speed, v.direction]
-	print("TRAFFIC_SELFTEST count=%d types=%s nearest=%s rel=%.1f" % [
-		count, ",".join(types), nearest, best])
-	# 纯函数动量守恒校验：等式两边总动量相等
-	var p := TrafficSystem.collide_velocities(20.0, 0.0, 1400.0, 6000.0, 0.2)
-	var p_before := 1400.0 * 20.0
-	var p_after := 1400.0 * float(p[0]) + 6000.0 * float(p[1])
-	print("TRAFFIC_MOMENTUM before=%.1f after=%.1f delta=%.6f v1=%.3f v2=%.3f" % [
-		p_before, p_after, absf(p_after - p_before), float(p[0]), float(p[1])])
-	# 碰撞链路：正前方同车道 30m 放一辆静止车，持续给油 3 秒，
-	# 验证命中一次、玩家被限速在前车后面（不穿过去）
-	var hits := [0]
-	var on_hit := func(_speed: float) -> void:
-		hits[0] += 1
-	_traffic.collided.connect(on_hit)
-	var speed_before: float = _vehicle.get_speed()
-	var blocker := _traffic.debug_spawn(30.0, _traffic.get_player_lateral(), 0.0)
-	var blocker_before: float = blocker.velocity_along_player() if blocker != null else 0.0
-	await get_tree().create_timer(3.0).timeout
-	await _save_shot("traffic_02_collision")
-	var blocker_after: float = blocker.velocity_along_player() if blocker != null else 0.0
-	var block_rel: float = blocker.ahead_of(_traffic.get_player_mileage()) if blocker != null else INF
-	print("TRAFFIC_COLLISION hits=%d speed_before=%.1f speed_after=%.1f blocker=%.1f→%.1f gap=%.1f" % [
-		hits[0], speed_before, _vehicle.get_speed(), blocker_before, blocker_after, block_rel])
-	Input.action_release("throttle")
-	await get_tree().process_frame
-	get_tree().quit()
+	var probe := TrafficSelfTest.new()
+	probe.name = "TrafficSelfTest"
+	add_child(probe)
+	probe.setup(_traffic, _vehicle, _road)
+	probe.run()
+
+## 引擎声自检：-- --engine-audio-shot 采样引擎声分层并打印结论
+func _run_engine_audio_shot() -> void:
+	var probe := EngineAudioSelfTest.new()
+	probe.name = "EngineAudioSelfTest"
+	add_child(probe)
+	probe.setup(_vehicle, _cockpit.get_engine_audio(), _road, _traffic)
+	probe.run()
 
 func _save_shot(shot_name: String) -> void:
 	var dir := ProjectSettings.globalize_path("res://_shots")

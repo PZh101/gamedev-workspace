@@ -14,11 +14,14 @@ extends RefCounted
 var _services: Array = []
 var _viewpoints: Array = []
 var _total_length := 0.0
+var _distance_scale := 1.0
 
-func setup(services: Array, viewpoints: Array, total_length: float) -> void:
+func setup(services: Array, viewpoints: Array, total_length: float,
+		distance_scale: float = 1.0) -> void:
 	_services = services
 	_viewpoints = viewpoints
 	_total_length = maxf(total_length, 1.0)
+	_distance_scale = maxf(distance_scale, 0.001)
 
 ## 返回 {"service": "服务区 320m", "viewpoint": "观景点 480m"}。
 ## 已到达（里程差在判定半径内）显示「已到达」；观景点全部收录后显示「已全部收录」。
@@ -59,7 +62,7 @@ func _nearest(distance: float, zones: Array) -> Dictionary:
 
 func _line(title: String, nearest: Dictionary) -> String:
 	var zone: Dictionary = nearest["zone"]
-	var delta: float = nearest["delta"]
+	var delta: float = nearest["delta"] * _distance_scale
 	if delta <= float(zone.get("radius", 0.0)):
 		return "%s 已到达" % title
 	if delta < 1000.0:

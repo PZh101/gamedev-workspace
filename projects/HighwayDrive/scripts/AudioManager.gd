@@ -31,6 +31,9 @@ var _ambient: Dictionary = {}  # name -> AudioStreamPlayer
 var _ambient_targets: Dictionary = {}  # name -> 目标音量（线性）
 var _enabled := true
 var _ui_volume := 0.7
+## 撞击音音量：与 UI 音量解耦（撞击是瞬态，峰值天然突出，
+## 与 UI 点击共用一个音量会让"调小 UI"连带把撞击调到听不见，反之亦然）
+var _impact_volume := 0.34
 ## 撞击音变体用的独立随机流（不占全局 RNG，符合项目随机约定）
 var _rng := RandomNumberGenerator.new()
 
@@ -46,6 +49,7 @@ func _ready() -> void:
 func _load_config() -> void:
 	_enabled = bool(ConfigManager.get_value("audio", "enabled", true))
 	_ui_volume = float(ConfigManager.get_value("audio", "ui_volume", 0.7))
+	_impact_volume = clampf(float(ConfigManager.get_value("audio", "impact_volume", 0.34)), 0.0, 1.0)
 
 ## 建立音频总线：Master -> SFX / Ambient，各自挂音量
 func _setup_buses() -> void:
@@ -72,18 +76,38 @@ func _setup_buses() -> void:
 		float(ConfigManager.get_value("audio", "ambient_volume", 0.35))))
 	# 主音量以用户设置（user://settings.json，UserSettings 已先加载）为准，config 只作兜底
 	AudioServer.set_bus_volume_db(master, linear_to_db(maxf(UserSettings.master_volume, 0.0001)))
-	# Master 挂限幅器：引擎等响度较大的音源叠加时防止输出削波破音
-	if _bus_has_effect(master, "AudioEffectLimiter") == false:
-		var limiter := AudioEffectLimiter.new()
-		# 只兜底防削波，不参与"压响"：阈值贴近 0dB，正常音量下几乎不动作，
-		# 避免引擎低音被持续压制产生失真噪声
-		limiter.ceiling_db = -0.3
-		limiter.threshold_db = -1.0
-		limiter.soft_clip_db = 2.0
-		limiter.soft_clip_ratio = 2.0
-		AudioServer.add_bus_effect(master, limiter)
+	# Master 挂限幅器：只做"最后一道防削波"，正常音量下必须完全不动作。
+	#
+	# 为什么参数必须这样设（Godot 4.2 的 AudioEffectLimiter 是逐采样瞬时硬限幅，
+	# 没有 attack/release/lookahead，一旦过载就是大面积采样被瞬间拍到 ceiling，
+	# 听感就是"嘶嘶"的破音）：
+	#   · makeup = ceiling_db - threshold_db：threshold 低于 ceiling 会把整体信号
+	#     抬起来（旧配置 -1.0 / -0.3 = 凭空 +0.7dB），等于主动把信号推进削波区；
+	#   · 软削波起始电平 = -soft_clip_db（绝对值）：旧的 2.0 意味着 -2dBFS 就开始变形。
+	# 所以 threshold 必须 <= ceiling（makeup 不放大），soft_clip_db 设 0
+	# （只在超过 0dBFS 时才介入）。源头电平由 audio.engine_volume 控制，
+	# 让限幅器在正常行驶时始终不动作。
+	var limiter := _ensure_master_limiter(master)
+	var lim_cfg: Dictionary = ConfigManager.get_value("audio", "master_limiter", {})
+	limiter.ceiling_db = clampf(float(lim_cfg.get("ceiling_db", -0.3)), -20.0, -0.1)
+	# threshold 高于 ceiling 会让 makeup < 1（整体衰减），这里夹到不超过 ceiling
+	limiter.threshold_db = minf(
+		clampf(float(lim_cfg.get("threshold_db", limiter.ceiling_db)), -30.0, 0.0),
+		limiter.ceiling_db)
+	limiter.soft_clip_db = clampf(float(lim_cfg.get("soft_clip_db", 0.0)), 0.0, 6.0)
+	limiter.soft_clip_ratio = clampf(float(lim_cfg.get("soft_clip_ratio", 10.0)), 3.0, 20.0)
 	if not _enabled:
 		AudioServer.set_bus_mute(master, true)
+
+## 取（没有则新建）Master 上的限幅器：重复启动 / 热重载时不会叠第二个
+func _ensure_master_limiter(bus_idx: int) -> AudioEffectLimiter:
+	for i in range(AudioServer.get_bus_effect_count(bus_idx)):
+		var effect := AudioServer.get_bus_effect(bus_idx, i)
+		if effect is AudioEffectLimiter:
+			return effect as AudioEffectLimiter
+	var limiter := AudioEffectLimiter.new()
+	AudioServer.add_bus_effect(bus_idx, limiter)
+	return limiter
 
 ## 总线是否已挂某类效果（避免重复添加）
 func _bus_has_effect(bus_idx: int, type_name: String) -> bool:
@@ -154,7 +178,8 @@ func _process(delta: float) -> void:
 			player.play()
 
 ## 播放一次性音效（从池里取下一个播放器）
-func play_sound(key: String, volume_linear := 1.0) -> void:
+## group_volume：分组音量（UI 用 ui_volume，撞击用 impact_volume）
+func play_sound(key: String, volume_linear := 1.0, group_volume := -1.0) -> void:
 	if not _enabled or not _sounds.has(key):
 		return
 	if _pool.is_empty():
@@ -167,7 +192,8 @@ func play_sound(key: String, volume_linear := 1.0) -> void:
 	var player: AudioStreamPlayer = _pool[_pool_index]
 	_pool_index = (_pool_index + 1) % _pool.size()
 	player.stream = _sounds[key]
-	player.volume_db = linear_to_db(volume_linear * _ui_volume)
+	var group := _ui_volume if group_volume < 0.0 else group_volume
+	player.volume_db = linear_to_db(maxf(volume_linear * group, 0.0001))
 	player.play()
 
 ## UI 音效便捷入口：点击 / 确认 / 返回
@@ -177,7 +203,7 @@ func play_ui(kind := "click") -> void:
 ## 护栏刮蹭音：随机挑一条金属撞击，避免每次都一样
 func play_impact(strength := 1.0) -> void:
 	var variant := _rng.randi() % 4
-	play_sound("impact_metal_%d" % variant, clampf(strength, 0.3, 1.0))
+	play_sound("impact_metal_%d" % variant, clampf(strength, 0.3, 1.0), _impact_volume)
 
 ## 环境音开关：淡入到目标音量 / 淡出到 0（target 为线性音量 0~1）
 func set_ambient(key: String, target_linear: float) -> void:

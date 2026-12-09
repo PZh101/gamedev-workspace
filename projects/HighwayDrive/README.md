@@ -12,14 +12,15 @@
 
 ## 玩法
 
-- 启动后进入**主菜单**：一级首页（开始游戏 / 游戏帮助 / 游戏设置 / 退出游戏，动态夜景公路背景），二级页面为关卡选择卡片（含无尽公路）、分类帮助与设置；键盘 ↑↓ 选择、Enter 确认，Esc 逐级返回，首页按 Esc 或点"退出游戏"会弹出退出确认
-- 当前关卡（目标按闭环一圈约 12.6 km 标定，一局约 10 分钟）：
-  - **G1**：西行取经，目标 100 里（50 km，约 4 圈），功德圆满
-  - **G2**：翻山越岭，目标 50 公里（约 4 圈），山路多弯多坡、高山更多
+- 启动后进入**主菜单**：一级首页（开始游戏 / 排名 / 游戏帮助 / 游戏设置 / 退出游戏，动态夜景公路背景），二级页面为关卡选择卡片（含无尽公路）、历史排名、分类帮助与设置；键盘 ↑↓ 选择、Enter 确认，Esc 逐级返回，首页按 Esc 或点"退出游戏"会弹出退出确认
+- 当前关卡（真实里程口径：一圈约 12.6 km，一局约 12 分钟）：
+  - **G1**：西行取经，目标 20 公里（约 1.6 圈），功德圆满
+  - **G2**：翻山越岭，目标 20 公里（约 1.6 圈），山路多弯多坡、高山更多
 - 屏幕顶部显示关卡里程进度，达到目标即**通关**（弹出结算：再来一次 / 返回主菜单）
 - 游戏中按 **Esc** 暂停（继续行驶 / 驾驶设置 / 返回主菜单）；也可选**无尽公路**无目标行驶：没有油耗、服务区与倒车，唯一机制是**车损**——贴道路边缘刮蹭时按当前车速扣车辆健康，健康归零即游戏结束（弹出重新开始 / 返回主菜单）
 - 主菜单提供**游戏帮助**（游戏介绍 / 操作方式 / 关卡目标 / 驾驶提示 / 关于，左侧分类导航）；**游戏设置**支持显示模式（窗口 / 全屏 / 无边框全屏）、窗口尺寸与垂直同步，即时生效并保存到 `user://settings.json`
-- 驾驶室固定第一视角，车辆**不会自动加速**：W/↑ 给油才有动力，松开靠惯性滑行，S/↓ 刹车可完全刹停；关卡模式**停稳后继续按住 S/↓ 即倒车**（倒车速度上限约 29 km/h，仪表显示 R、左上角标注「[倒车]」），方便倒进观景台或退出窄位；无尽公路禁用倒车，按住刹车只保持静止；Space 拉起驻车锁死车辆
+- **历史排名**：主菜单「排名」页从 SQLite 查询每局结算记录，按总分 → 用时排序展示 Top 20，可筛选「全部 / G1 / G2 / 无尽公路」；显示得分、星级、里程、用时与日期
+- 驾驶室固定第一视角，车辆**不会自动加速**：W/↑ 给油才有动力，松开靠惯性滑行，S/↓ 刹车可完全刹停；关卡模式**停稳后继续按住 S/↓ 即倒车**（倒车速度上限约 14 km/h，仪表显示 R、左上角标注「[倒车]」），方便倒进观景台或退出窄位；无尽公路禁用倒车，按住刹车只保持静止；Space 拉起驻车锁死车辆
 - **左舵座舱**：驾驶位在车身左侧，左侧 A 柱/车门离镜头近、右侧仪表台向副驾侧展开；仪表台顶部左右两块上盖之间留出仪表缺口，仪表组连同一圈台面同色包边嵌在缺口内（不是立在台面上的独立平板），下方有转向柱、副驾侧三只出风口与带旋钮的中控面板，两侧有门内饰板
 - 方向盘正对驾驶员，盘面朝驾驶员一侧倾斜（盘下沿靠近身体），转向时盘体绕自身轴线转动
 - 使用 ← / → 或 A / D 控制左右转向；方向盘转角有上限、松手自动回正，转向速率随车速变化
@@ -35,13 +36,16 @@
 - 路面被地形深埋的路段自动开**山体隧道**：绿色山体外壳罩住路堑，两端为混凝土洞口门框，内部是拱形管壁与顶部照明灯带；选址取全圈埋深最大的两处（各约 220m），其余路段仍是路堑，保证沿途风景不会被长时间遮住
 - 路侧分布 5 类植被（松树 / 阔叶树 / 钻天杨 / 灌木 / 岩石），位置、大小、朝向、颜色带受控随机变化，另有草丛与野花散布（均避开水面）
 - **风景观景点打卡**：每条风景带在路侧设一处观景台（平台 / 长椅 / 标牌 / 金色信标，选址避开桥位、隧道与水面）。驶入观景台判定圈会提示，**可直接驶离路面开上观景台，停稳后按 E 拍照收录**，中央弹出收录卡片，右上角显示「观景点 x/y」进度；进度按关卡存入 `user://scenic_progress.json`，下次进入同一关卡继续累计
-- **燃油与服务区（关卡模式）**：油量随行驶与油门消耗（右下角油量条），每条风景带在另一侧设一处服务区（雨棚 / 立柱 / 油泵 / 站牌）。**停稳在服务区内自动加油**；油量低于阈值时油量条转琥珀色，耗尽后进入跛行模式（动力降至 25%），需开到服务区补给。无尽公路由 `endless.overrides` 关闭 `fuel.enabled`，不生成服务区、不消耗燃油、不显示油量条
+- **燃油与服务区（关卡模式）**：50 L 油箱，按 100 km/h 满油门标定真实续航约 **600 公里**（约 8.3 L/100km）。每条风景带在另一侧设一处服务区（雨棚 / 立柱 / 油泵 / 站牌）。**停稳在服务区内自动加油**（约 45 L/min，加满约 67 秒）；剩余 6 L 时油量条转琥珀色；耗尽后进入跛行模式（动力降至 25%，最高车速限制 80 km/h），需开到服务区补给。无尽公路由 `endless.overrides` 关闭 `fuel.enabled`，不生成服务区、不消耗燃油、不显示油量条
 - **车损（无尽公路）**：贴着道路边缘刮蹭时，每物理帧按当前车速扣健康度（`damage.scrape_damage_per_mps × |v|`），车速越快扣得越快；低速轻蹭不扣血。右下角显示「车辆健康」条（绿 → 琥珀 → 红），归零后暂停并弹出「车辆损毁 · 行程结束」，可重新开始或返回主菜单
 - **设施停车区**：观景点与服务区的判定圈内，护栏边界自动让开（其余路段仍限制在路面内），车辆可正常驶下公路停进设施；驶出判定圈后护栏重新生效。公路与停车区之间铺有**与路面同色的沥青引道**（入口处的白色边线被压在沥青下），不再隔着一条草带
 - **车机屏导航**：中控屏两行实时显示「下一个服务区」与「下一个未收录观景点」的沿路距离（按闭环里程计算，越过整圈自动回绕；到达显示「已到达」，观景点全部收录后显示「已全部收录」），不再显示沿途天气。无尽公路没有服务区，主行改为下一个观景点、副行标注「无尽公路」
 - **车道方向箭头**：每条车道中心按固定间距画白色平面箭头，右侧两车道（玩家起步一侧）指向沿路前进方向、左侧两车道反向，顺箭头行驶即可避免走反；间距由 `road.arrow_spacing` 控制，箭头只是地面标记，不参与驾驶判定
-- **交通车辆**：路面上按密度维持一批车辆，右侧车道与玩家同向、左侧车道对向，各自按固定车速行驶并与前车保持间距。车型按 `traffic.model_replace_ratio`（默认 0.6）随机抽取：**带 `model` 路径的车型用导入的低模**（`police_car` 警车 / `road_roller` 压路机，位于 `assets/models/`），其余用占位几何体（suv / van），加载失败自动回退占位体。车辆只在生成窗口**远端**（约 0.85~1.0 倍 `spawn_ahead_m`）的雾中生成，玩家看到的是由远及近的过程，不会在视野中凭空出现。**撞上前车按一维动量守恒计算双方碰后速度**（`traffic.collision.player_mass` / 各车型 `mass` / `restitution`）：重的车（如压路机）撞后玩家被撞退更多；只扣驾驶分，不扣健康度、不会结束游戏，一次接触只记一次；玩家停在观景点 / 服务区判定圈内时不做碰撞判定
-- **结算评分与金币**：通关或车辆损毁时弹出结算层，按「里程 / 用时 / 驾驶」三项加权算总分并给 1~3 星（未通关不给星），同时按里程、本局新收录观景点与星级发放金币；破纪录（星级 / 用时 / 平均车速）会在结算层标注。最佳成绩与金币余额存入 SQLite（`user://progress.db`，由 `scripts/gameplay/ProgressStore.gd` 统一读写），中断退出不结算、不发币
+- **交通车辆**：路面上按密度维持一批车辆，右侧车道与玩家同向、左侧车道对向。车型按 `traffic.model_replace_ratio`（默认 0.6）随机抽取：**带 `model` 路径的车型用导入的低模**（`police_car` 警车 / `road_roller` 压路机，位于 `assets/models/`），其余用占位几何体（suv / van），加载失败自动回退占位体。车辆只在生成窗口**远端**（约 0.85~1.0 倍 `spawn_ahead_m`）的雾中生成，玩家看到的是由远及近的过程，不会在视野中凭空出现
+- **车流按真实交通规则行驶**（IDM 跟车模型）：每辆车实时感知正前方最近的一辆车（含玩家），按车距自动加减速——车距越近减得越狠，远了才重新提速到自己的巡航车速；前车明显慢于自己时会**择空车道变道绕行**，绕完再慢慢并回原车道。因此车流是活的，不会像轨道模型那样全车匀速直行
+- **碰撞按一维动量守恒结算**（`traffic.collision.player_mass` / 各车型 `mass` / `restitution`）：追尾与正面碰撞沿纵向交换动量，重车（如压路机）会让玩家被撞退更多；侧刮则沿横向法向互推 + 少量纵向摩擦，两车各自修正回车道。接触按**归一化穿透深度**区分追尾与侧刮。只扣驾驶分，不扣健康度、不会结束游戏，一次接触只记一次；玩家停在观景点 / 服务区判定圈内时不做碰撞判定
+- **被撞的车会失控但会恢复**：被撞后立刻进入失控状态——先急刹掉速（`traffic.impact.brake_decel`）、车身被撞偏一点，随后自己修正回车道、重新汇入车流并恢复到巡航车速，而不是被改写成恒定速度后永远直行
+- **结算评分与金币**：通关或车辆损毁时弹出结算层，按「里程 / 用时 / 驾驶」三项加权算总分并给 1~3 星（未通关不给星），同时按里程、本局新收录观景点与星级发放金币；破纪录（星级 / 用时 / 平均车速）会在结算层标注。最佳成绩、单局历史与金币余额存入 SQLite（`user://progress.db`，由 `scripts/gameplay/ProgressStore.gd` 统一读写），中断退出不结算、不发币
 - **驾驶设置**：主菜单与暂停菜单均有入口，分「动力 / 油耗 / 设施 / 按键 / 视角」五页：油门加速度、最高车速、刹车强度、倒车限速、油耗倍率、油箱容量、加油速度、低油阈值、每段服务区数量、服务区偏移与判定半径、观景点开关、8 个功能键改绑（冲突提示）、默认视角、FOV、追尾距离/高度、环视灵敏度。设置自动保存到 `user://driving_settings.json`；动力/油耗/按键/视角即时生效，服务区分布等生成期参数需重新开始本关
 - **停车环视**：驻车停稳后按住鼠标右键拖动，可 360° 绕车查看四周，滚轮拉近拉远；松开右键平滑回到原驾驶舱/追尾视角，车辆朝向与档位不受影响
 
@@ -111,10 +115,10 @@
 | terrain | `water_surface_lift` | 水面比河床高多少米（0.0 = 与地面高程零距离；调大水面会离地悬浮） |
 | viewpoints | `enabled` / `mileage_fraction` / `lateral_offset` | 观景点开关 / 在风景段内取点的里程比例 / 距路缘的横向偏移（米） |
 | viewpoints | `zone_radius` / `stop_speed_max` | 观景点判定半径（米） / 视为停稳的最高车速（m/s） |
-| fuel | `enabled` / `capacity` | 燃油机制开关 / 油箱容量（百分制） |
-| fuel | `base_drain` / `speed_drain` / `throttle_drain` | 每秒基础消耗 / 随车速（按基准车速归一）追加的消耗 / 满油门追加的消耗（合计约 1.0/s） |
+| fuel | `enabled` / `capacity` | 燃油机制开关 / 油箱容量（升，默认 50 L） |
+| fuel | `base_drain` / `speed_drain` / `throttle_drain` | 每秒基础消耗 / 随车速（按基准车速归一）追加的消耗 / 满油门追加的消耗（L/s；100 km/h 满油门约 0.00232 L/s，满油续航约 600 km） |
 | fuel | `drain_scale` | 油耗总倍率（设置页「油耗倍率」直接改写它，1.0 = 原始消耗） |
-| fuel | `refuel_rate` / `low_threshold` / `limp_power_scale` | 服务区加油速度（每秒） / 低油提示阈值 / 耗尽后的动力缩放 |
+| fuel | `refuel_rate` / `low_threshold` / `limp_power_scale` / `limp_max_speed` | 加油速度（L/s，0.75 ≈ 45 L/min） / 低油提示阈值（L） / 耗尽后的动力缩放 / 跛行最高车速（m/s，22.22 ≈ 80 km/h） |
 | fuel | `service_fraction` / `service_per_segment` | 服务区在风景段内的取点里程比例 / 每段服务区数量（0 关闭、1 默认、2 加密；需重新生成本关） |
 | fuel | `service_lateral_offset` / `service_zone_radius` / `stop_speed_max` | 服务区距路缘横向偏移（米） / 判定半径（米） / 视为停稳的最高车速（m/s） |
 | damage | `enabled` / `max_health` | 车损开关 / 最大车辆健康度 |
@@ -133,10 +137,10 @@
 | tunnel | `wall_margin` / `arch_height` / `portal_scale` / `portal_depth` | 管壁比路面每侧多出的宽度 / 拱顶高度 / 洞口框放大比例 / 洞口框厚度（米） |
 | tunnel | `light_spacing` | 隧道顶部灯带间距（米） |
 | vehicle | `slope_gravity` | 坡度重力系数，上坡减速 / 下坡助推的强度 |
-| vehicle | `reverse_enabled` / `reverse_max_speed` / `reverse_accel` | 是否允许倒车 / 倒车速度上限（m/s，8.0 ≈ 29 km/h） / 倒车加速度（m/s²） |
+| vehicle | `reverse_enabled` / `reverse_max_speed` / `reverse_accel` | 是否允许倒车 / 倒车速度上限（m/s，4.0 ≈ 14 km/h） / 倒车加速度（m/s²） |
 | vehicle | `coast_drag` / `coast_drag_speed_coef` | 松油门后的滑行滚动阻力 / 风阻系数 |
 | tuning_shop | `engines` / `brakes` / `equipped` | 发动机与刹车**模块表**（throttle_rate 油门加速度、brake_rate 刹车减速度等）+ 当前装备 ID。后续商城系统购买升级只需改写 `equipped` 即可切换动力总成 |
-| levels | `goal_value` / `unit` / `meters_per_unit` | 关卡目标数值 / 单位 / 单位换算米数（100里×500m=50公里；调大 goal_value 可延长通关，注意目标应是闭环一圈约 12.6km 的合理倍数） |
+| levels | `goal_value` / `unit` / `meters_per_unit` / `distance_scale` | 关卡目标数值 / 单位 / 单位换算米数 / 里程显示倍率（默认 1.0；G1/G2 各 20 公里 ≈ 1.6 圈） |
 | levels | `overrides` | 关卡配置覆盖（按键级覆盖 terrain / scenery / scenic_route / road / vehicle 等），实现关卡通关条件、路况与风景序列差异（G318 使用高山雪岭为主的风景序列） |
 | scenery | `seed` | 植被随机种子（-1 为每次随机），>=0 时每局 scenery 一致 |
 | scenery | `type_weights` | 各类植被出现权重，如 `{"pine":3,"broadleaf":3,"rock":1}` |
@@ -170,12 +174,24 @@
 | traffic | `collision.player_length` / `player_half_width` | 玩家车辆的碰撞矩形尺寸（米） |
 | traffic | `collision.player_mass` / `restitution` | 玩家车质量（kg）/ 恢复系数（0=碰后同速，1=完全弹性）；与车型 `mass` 一起按一维动量守恒算双方碰后速度 |
 | traffic | `collision.cooldown_s` | 两次碰撞计数之间的最短间隔（秒）；同一次接触只记一次 |
+| traffic | `follow.min_gap_m` / `follow.time_headway_s` | 跟车最小车距（米）/ 车头时距（秒）：IDM 跟车模型的安全距离参数，越大车流越保守 |
+| traffic | `follow.max_accel` / `follow.comfort_decel` / `follow.emergency_decel` | 跟车加速度上限（m/s²）/ 舒适减速度（m/s²）/ 紧急制动上限（m/s²，真实乘用车约 8） |
+| traffic | `follow.avoid_trigger_gap_m` / `follow.avoid_speed_margin` | 触发变道绕行的车距阈值（米）/ 前车比本车慢多少才值得绕（m/s） |
+| traffic | `follow.lane_change_clear_m` / `follow.lane_change_cooldown_s` | 变道目标车道要求的净空（米）/ 两次变道之间的冷却（秒），防止反复横跳 |
+| traffic | `impact.brake_decel` | 被撞后失控状态的急刹强度（m/s²），越大掉速越快 |
+| traffic | `impact.scatter_mps` | 被撞时车身被撞偏的横向甩出速度（m/s），真实碰撞总带一点横向扰动 |
+| traffic | `impact.scrape_friction` | 侧刮时的纵向摩擦掉速系数（乘以车速），远小于正面碰撞 |
 | scoring | `reward.per_km` / `reward.per_viewpoint` / `reward.star_bonus` | 每公里金币 / 每个新收录观景点金币 / 1~3 星额外金币 |
 | debug | `enabled` | 是否输出调试日志 |
 | audio | `enabled` / `master_volume` | 音效总开关 / 主音量兜底值（游戏设置页的滑条优先，存于 `user://settings.json`） |
 | audio | `sfx_volume` / `ambient_volume` / `ui_volume` | 音效 / 环境音 / UI 音量（0~1，各自独立总线） |
-| audio | `engine_volume` / `engine_pitch_min` / `engine_pitch_max` | 引擎声音量 / 音调随速度变化的上下限 |
-| audio | `engine_crossfade_ratio` | 引擎声从日常引擎（低速层）切换到 V8 轰鸣（高速层）的速度比中心，0~1；切换区半宽 0.2 |
+| audio | `engine_volume` / `engine_pitch_min` / `engine_pitch_max` | 引擎声音量 / 音调随转速变化的上下限 |
+| audio | `engine_rpm_to_layer` / `engine_idle_volume` | 转速映射到分层位置的比例（0~1）/ 怠速基础音量（停车不熄火，仍有怠速声） |
+| audio | `engine_load_volume_gain` / `engine_load_pitch_gain` | 油门负载对音量 / 音高的加成上限（负载越高越响、越亮） |
+| audio | `engine_shift_pitch_drop` | 换挡瞬间的音高额外下压（模拟收油断扭矩） |
+| audio | `gearbox.gear_count` / `gearbox.gear_ratios` | 档位数 / 各档转速倍率（索引 0 = 最高速档，倍率 1.0；倍率越大扭矩越强） |
+| audio | `gearbox.idle_rpm` / `gearbox.redline_rpm` | 怠速转速 / 断油转速（rpm），决定转速归一化的两端 |
+| audio | `gearbox.shift_down_ratio` / `gearbox.base_speed` | 降挡阈值（占断油转速比例）/ 极速（m/s，与 `vehicle.base_speed` 一致） |
 | audio | `engine_lowpass_hz` / `engine_eq_db` | 引擎专用总线的低通截止频率 / 六段均衡增益（32/100/320/1k/3.2k/10k Hz，dB），用于压高频"哒哒"感、抬低频 |
 | touch | `enabled` / `button_scale` / `opacity` | 触屏控件总开关 / 按钮整体缩放 / 未按下时的透明度 |
 | touch | `steer_strength` / `pedal_strength` | 虚拟转向键与踏板按到底时的输入强度（0.1~1.0） |
@@ -227,14 +243,17 @@ scripts/
     RunStats.gd           本局采集器：里程 / 用时 / 刮蹭 / 撞车 / 收录 / 耗油（纯累计，无表现）
     ScoreCalculator.gd    纯函数算分：分项得分 + 星级 + 金币（无副作用，可单独验证边界）
     RunSettlement.gd      结算协调器：接信号 → 采集 → 算分 → 入账，同一局只结算一次
-    ProgressStore.gd      进度存储（autoload）：SQLite 读写最佳成绩与金币余额，打不开库时降级内存
+    ProgressStore.gd      进度存储（autoload）：SQLite 读写最佳成绩 / 历史排名与金币余额，打不开库时降级内存
     ResultPanel.gd        结算内容构建：只把结果字典渲染成控件
   traffic/                交通车辆层
     TrafficConfig.gd      交通配置的数据源（唯一读取口，带边界保护）
     TrafficPath.gd        交通用的道路路径（纯数据：累计里程 / 里程↔位置互查 / 闭环回绕）
+    TrafficPhysics.gd     交通纯计算：重叠深度 / 碰撞分类 / 动量守恒冲量 / IDM 跟车加速度（无副作用，可单独验证）
+    TrafficFollower.gd    跟车与避让决策：找前车（含玩家）→ IDM 加速度 → 目标车道（纯决策，不移动车）
     TrafficModel.gd       车辆外观构建器：占位几何体，或按 `model` 路径加载外部模型（失败回退占位体）
-    TrafficVehicle.gd     单辆车：持有里程 / 车道 / 速度并把自己摆到路面上（不含判定）
-    TrafficSystem.gd      交通装配器：生成窗口 / 回收 / 跟车让行 / 与玩家的矩形碰撞（发 collided 信号）
+    TrafficVehicle.gd     单辆车：里程 / 车道 / 速度 / 状态（巡航·被撞失控），被撞后自行恢复（不含判定）
+    TrafficSystem.gd      交通装配器：生成窗口 / 回收 / 每帧调度 / 与玩家的矩形碰撞（发 collided 信号）
+    TrafficSelfTest.gd    交通自检（--traffic-shot）：造场景 + 循迹自动驾驶 + 采样打印跟车与碰撞结论
   settings/
     DrivingSettings.gd    驾驶设置（autoload）：用户覆盖 / 按键改绑 / 持久化 / 叠加到 ConfigManager
   menu/
@@ -271,7 +290,8 @@ scripts/
     SteeringWheel.gd      方向盘 + 转向柱
     ArHud.gd              挡风玻璃 AR 抬头提示（迟滞与淡入淡出状态机全封装在此）
     MirrorRig.gd          后视镜组：车内镜 + 左右侧镜，副视口降频轮询
-    EngineAudio.gd        引擎声组件：双层循环（日常引擎低速 / V8 轰鸣高速）按速度交叉淡入淡出，静止淡出静音
+    EngineAudio.gd        引擎声组件：四层稳态循环（怠速/低速/中速/高速）按实时转速交叉淡化，怠速常驻、负载影响音量与音色
+    EngineRpm.gd          引擎转速模型（纯函数）：车速 + 油门 → 转速/档位/负载，还原"档内爬升、换挡回落"的锯齿特征
     ParkedLookController.gd 停车环视：驻车停稳后右键绕车查看，松开补间回原视角
   road/                   道路生成层
     RoadConstants.gd      道路沿线植被的外观规格（唯一数据源）
@@ -338,7 +358,7 @@ scripts/
 > 该目录被 `.gitignore` 忽略，**一次 `git clean -xfd` 会整个清掉**。
 > 这些图只用于人工目视对照；**可入库的字节级基线是 `config/ext_shots.md5`**（见下文「字节级基线」）。
 
-另含主菜单 4 张截图（`menu_home` / `menu_levels` / `menu_help` / `menu_settings`），由调试参数自动生成：`Godot_..._win64.exe --path <项目> -- --menu-shot`。
+另含主菜单 5 张截图（`menu_home` / `menu_levels` / `menu_ranking` / `menu_help` / `menu_settings`），由调试参数自动生成：`Godot_..._win64.exe --path <项目> -- --menu-shot`。
 
 另有挡风玻璃 AR 抬头提示 3 张截图：`ar_accel_light`（轻点油门，进度条约 1/3）、`ar_accel_full`（地板油，接近满条）、`ar_decel`（刹车减速，琥珀色），由调试参数自动生成：`Godot_..._win64.exe --path <项目> -- --ar-shot`。
 
@@ -441,6 +461,32 @@ python tools/verify_cockpit.py --mode all     # 以上四类全跑
 | `ar` | `ar_accel_light` / `ar_accel_full` / `ar_decel` 三帧：进度条长度、颜色分区（加速青 / 减速琥珀）、内饰未被遮挡 |
 | `exterior` | `ext_01_front34` ~ `ext_05_cabin`：车漆成片覆盖率（2%~75%）、画面下方地面占比（≥50%，抓悬空）、无散装拼装感 |
 | `build` | 运行导出的 `build/HighwayDrive.exe`（**不带** `--path`，验证纯净环境）：退出码须为 0（非 139/3221225477 段错误）、日志零 `SCRIPT ERROR`、产出驾驶截图 |
+
+### 交通车辆自检（`--traffic-shot`）
+
+交通行为（跟车 / 避让 / 碰撞 / 被撞恢复）需要看**速度序列**才能判定，
+因此单独提供一个自检入口，由 `scripts/traffic/TrafficSelfTest.gd` 造场景并打印结论：
+
+```powershell
+./engine/godot-4.2.2-stable/Godot_v4.2.2-stable_win64_console.exe --fixed-fps 60 --resolution 1280x720 --path projects/HighwayDrive -- --auto-start 0 --traffic-shot
+```
+
+> ⚠️ **不要加 `--headless`**：自检要截图，而 `RenderingServer.frame_post_draw`
+> 在无头模式下不会触发，进程会一直挂在等待处（表现为"跑很久没输出"）。
+> 需要窗口模式才能正常结束（约 40~60 秒后自行退出）。
+
+自检内置**循迹自动驾驶**（按航向误差 + 横向误差打方向）：弯道上不打方向必然驶离车道，
+不这样做就撞不上测试车、验不出结论。输出的关键行：
+
+| 打印键 | 判据 |
+| --- | --- |
+| `TRAFFIC_MOMENTUM` | 碰撞前后总动量相等（`delta` 应为 0） |
+| `TRAFFIC_HITCLASS` | 追尾判纵向（`long=1`）、侧刮判横向（`side=2`） |
+| `TRAFFIC_IDM` | 跟车加速度：车距近为负（减速）、车距远转正（恢复巡航） |
+| `TRAFFIC_COLLISION` | 命中次数、玩家碰后被限速（不会穿过前车） |
+| `TRAFFIC_BLOCKER_SERIES` | 被撞车「车速 / 间距 / 横向偏差」序列：车速应有多次变化（减速—恢复），**不应是一条水平线** |
+| `TRAFFIC_RECOVER` | 被撞车恢复过程：车速应从 0 逐步回到巡航速度 |
+| `TRAFFIC_FOLLOW` | 后车随前车调整车速，车距保持稳定 |
 
 另有两项**静态检查**，在每个模式的收尾阶段自动执行：
 

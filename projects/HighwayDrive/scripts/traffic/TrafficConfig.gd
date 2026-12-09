@@ -39,6 +39,32 @@ var player_mass: float = 1400.0
 ## 恢复系数 0~1：0=完全非弹性（碰后同速），1=完全弹性
 var restitution: float = 0.2
 var cooldown_s: float = 1.0
+# --- 跟车（IDM）参数：决定车流怎么跟车、怎么减速 ---
+## 跟车最小间距（米）：车距小于它就强减速
+var follow_min_gap_m: float = 6.0
+## 车头时距（秒）：期望车距 = 最小间距 + 车速 × 时距
+var follow_time_headway_s: float = 1.6
+## 跟车最大加速度（m/s²）
+var follow_max_accel: float = 2.2
+## 跟车舒适减速度（m/s²）：不紧急时最多减这么快
+var follow_comfort_decel: float = 3.5
+## 跟车紧急制动上限（m/s²）：真实乘用车地板油约 8 m/s²
+var follow_emergency_decel: float = 8.0
+## 避让触发间距（米）：前车这么近且明显更慢时才考虑换道
+var avoid_trigger_gap_m: float = 22.0
+## 避让速度差（m/s）：前车比本车慢这么多才算"挡路"
+var avoid_speed_margin: float = 4.0
+## 换道安全间距（米）：目标车道前后这么近内有车就不换
+var lane_change_clear_m: float = 18.0
+## 换道冷却（秒）：换完道后多久内不再连着换
+var lane_change_cooldown_s: float = 4.0
+# --- 碰撞表现参数 ---
+## 被撞后失控时的急刹减速度（m/s²）
+var impact_brake_decel: float = 9.0
+## 被撞偏的横向甩出速度（m/s）
+var impact_scatter_mps: float = 0.8
+## 侧刮的纵向摩擦掉速比例
+var scrape_friction: float = 0.06
 
 func _init() -> void:
 	var cfg: Variant = ConfigManager.get_section("traffic", {})
@@ -74,6 +100,24 @@ func _init() -> void:
 		player_mass = maxf(float(col.get("player_mass", 1400.0)), 100.0)
 		restitution = clampf(float(col.get("restitution", 0.2)), 0.0, 1.0)
 		cooldown_s = maxf(float(col.get("cooldown_s", 1.0)), 0.0)
+	var fol: Variant = c.get("follow", {})
+	if fol is Dictionary:
+		var f: Dictionary = fol
+		follow_min_gap_m = maxf(float(f.get("min_gap_m", 6.0)), 1.0)
+		follow_time_headway_s = clampf(float(f.get("time_headway_s", 1.6)), 0.2, 5.0)
+		follow_max_accel = clampf(float(f.get("max_accel", 2.2)), 0.2, 10.0)
+		follow_comfort_decel = clampf(float(f.get("comfort_decel", 3.5)), 0.2, 20.0)
+		follow_emergency_decel = clampf(float(f.get("emergency_decel", 8.0)), 0.2, 20.0)
+		avoid_trigger_gap_m = maxf(float(f.get("avoid_trigger_gap_m", 22.0)), 1.0)
+		avoid_speed_margin = maxf(float(f.get("avoid_speed_margin", 4.0)), 0.0)
+		lane_change_clear_m = maxf(float(f.get("lane_change_clear_m", 18.0)), 1.0)
+		lane_change_cooldown_s = maxf(float(f.get("lane_change_cooldown_s", 4.0)), 0.0)
+	var imp: Variant = c.get("impact", {})
+	if imp is Dictionary:
+		var i: Dictionary = imp
+		impact_brake_decel = clampf(float(i.get("brake_decel", 9.0)), 0.5, 30.0)
+		impact_scatter_mps = clampf(float(i.get("scatter_mps", 0.8)), 0.0, 5.0)
+		scrape_friction = clampf(float(i.get("scrape_friction", 0.06)), 0.0, 0.5)
 
 ## 生成窗口内应维持的车辆数（密度按窗口长度折算）
 func target_count() -> int:

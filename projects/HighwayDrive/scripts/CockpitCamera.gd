@@ -66,6 +66,10 @@ func _ready() -> void:
 func is_chase_view() -> bool:
 	return _rig != null and _rig.is_chase_view()
 
+## 引擎声组件（供引擎声自检读取各层音量）
+func get_engine_audio() -> EngineAudio:
+	return _engine_audio
+
 ## 构建整台车 + 座舱内配件：车身 → 仪表组 → 方向盘 → AR 提示 → 后视镜
 func _build_cockpit() -> void:
 	var body := CarBody.new()
@@ -110,6 +114,11 @@ func set_speed_reading(speed: float) -> void:
 		_cluster.set_speed(speed)
 	if _engine_audio != null:
 		_engine_audio.set_speed_reading(speed)
+
+## 油门开度（0~1）：转发给引擎声组件，用于表现负载与音色亮度
+func set_throttle_reading(throttle: float) -> void:
+	if _engine_audio != null:
+		_engine_audio.set_throttle_reading(throttle)
 
 func set_odometer_reading(distance: float) -> void:
 	if _cluster != null:

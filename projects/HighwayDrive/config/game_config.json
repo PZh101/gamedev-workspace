@@ -1,6 +1,6 @@
 {
   "vehicle": {
-    "base_speed": 113.9,
+    "base_speed": 50.0,
     "initial_speed": 0.0,
     "wheelbase": 2.7,
     "max_lateral_accel": 9.0,
@@ -8,12 +8,12 @@
     "steer_rate": 1.5,
     "steer_return_rate": 2.5,
     "slope_gravity": 6.0,
-    "coast_drag": 0.6,
-    "coast_drag_speed_coef": 0.015,
+    "coast_drag": 0.18,
+    "coast_drag_speed_coef": 0.006,
     "low_speed_steer_floor": 2.0,
     "reverse_enabled": true,
-    "reverse_max_speed": 8.0,
-    "reverse_accel": 6.0,
+    "reverse_max_speed": 4.0,
+    "reverse_accel": 2.0,
     "body_source": "glb",
     "imported_body": {
       "path": "res://assets/models/conceptcar_2011/conceptcar_2011.glb",
@@ -39,14 +39,15 @@
   },
   "fuel": {
     "enabled": true,
-    "capacity": 100.0,
-    "base_drain": 0.10,
-    "speed_drain": 0.35,
-    "throttle_drain": 0.55,
+    "capacity": 50.0,
+    "base_drain": 0.0004,
+    "speed_drain": 0.0012,
+    "throttle_drain": 0.00125,
     "drain_scale": 1.0,
-    "refuel_rate": 18.0,
-    "low_threshold": 20.0,
+    "refuel_rate": 0.75,
+    "low_threshold": 6.0,
     "limp_power_scale": 0.25,
+    "limp_max_speed": 22.22,
     "service_fraction": 0.22,
     "service_per_segment": 1,
     "service_lateral_offset": 11.0,
@@ -108,6 +109,22 @@
         "color": [0.55, 0.24, 0.2]
       }
     ],
+    "follow": {
+      "min_gap_m": 6.0,
+      "time_headway_s": 1.6,
+      "max_accel": 2.2,
+      "comfort_decel": 3.5,
+      "emergency_decel": 8.0,
+      "avoid_trigger_gap_m": 22.0,
+      "avoid_speed_margin": 4.0,
+      "lane_change_clear_m": 18.0,
+      "lane_change_cooldown_s": 4.0
+    },
+    "impact": {
+      "brake_decel": 9.0,
+      "scatter_mps": 0.8,
+      "scrape_friction": 0.06
+    },
     "collision": {
       "player_length": 4.1,
       "player_half_width": 0.75,
@@ -150,32 +167,32 @@
     "engines": {
       "stock": {
         "name": "原厂发动机",
-        "throttle_rate": 12.0,
+        "throttle_rate": 4.0,
         "throttle_taper": 0.85
       },
       "sport": {
         "name": "运动发动机",
-        "throttle_rate": 16.0,
+        "throttle_rate": 5.2,
         "throttle_taper": 0.88
       },
       "racing": {
         "name": "赛车发动机",
-        "throttle_rate": 22.0,
+        "throttle_rate": 6.5,
         "throttle_taper": 0.92
       }
     },
     "brakes": {
       "stock": {
         "name": "原厂刹车",
-        "brake_rate": 22.0
+        "brake_rate": 10.0
       },
       "sport": {
         "name": "运动刹车",
-        "brake_rate": 30.0
+        "brake_rate": 11.0
       },
       "racing": {
         "name": "竞技刹车",
-        "brake_rate": 40.0
+        "brake_rate": 12.5
       }
     },
     "equipped": {
@@ -325,9 +342,10 @@
       "id": "journey",
       "name": "G1",
       "desc": "西行取经，功德圆满",
-      "goal_value": 100,
-      "unit": "里",
-      "meters_per_unit": 500.0,
+      "goal_value": 20,
+      "unit": "公里",
+      "meters_per_unit": 1000.0,
+      "distance_scale": 1.0,
       "overrides": {
         "terrain": {
           "noise_seed": 74321
@@ -341,7 +359,8 @@
       "id": "g318",
       "name": "G2",
       "desc": "翻山越岭，多弯多坡",
-      "goal_value": 50,
+      "goal_value": 20,
+      "distance_scale": 1.0,
       "unit": "公里",
       "meters_per_unit": 1000.0,
       "overrides": {
@@ -386,7 +405,7 @@
           "max_grade": 0.06
         },
         "vehicle": {
-          "base_speed": 100.0
+          "base_speed": 50.0
         }
       }
     }
@@ -823,7 +842,7 @@
       0.18
     ],
     "instrument_tilt_deg": 22.0,
-    "speedometer_max": 450.0,
+    "speedometer_max": 240.0,
     "speedometer_sweep_deg": 270.0,
     "ar_hud_position": [
       -0.33,
@@ -909,12 +928,33 @@
     "sfx_volume": 0.9,
     "ambient_volume": 0.35,
     "ui_volume": 0.7,
-    "engine_volume": 0.85,
-    "engine_pitch_min": 0.8,
-    "engine_pitch_max": 1.6,
-    "engine_crossfade_ratio": 0.35,
+    "impact_volume": 0.3,
+    "engine_volume": 0.44,
+    "engine_pitch_min": 0.94,
+    "engine_pitch_max": 1.18,
+    "engine_rpm_to_layer": 0.82,
+    "engine_idle_volume": 0.32,
+    "engine_load_volume_gain": 0.45,
+    "engine_load_pitch_gain": 0.06,
+    "engine_shift_pitch_drop": 0.08,
     "engine_lowpass_hz": 4500.0,
-    "engine_eq_db": [3.0, 2.0, 1.0, 0.0, -1.0, -2.0]
+    "engine_eq_db": [3.0, 2.0, 1.0, 0.0, -1.0, -2.0],
+    "master_limiter": {
+      "ceiling_db": -0.3,
+      "threshold_db": -0.3,
+      "soft_clip_db": 0.0,
+      "soft_clip_ratio": 10.0
+    },
+    "gearbox": {
+      "gear_count": 6,
+      "gear_ratios": [1.0, 1.55, 2.4, 3.72, 5.77, 8.94],
+      "idle_rpm": 800.0,
+      "redline_rpm": 6800.0,
+      "shift_down_ratio": 0.45,
+      "shift_hysteresis": 0.04,
+      "shift_hold_s": 0.15,
+      "base_speed": 50.0
+    }
   },
   "touch": {
     "enabled": true,

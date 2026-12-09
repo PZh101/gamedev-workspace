@@ -23,7 +23,8 @@ const DEFAULT_PER_VIEWPOINT := 30.0
 const MAX_STARS := 3
 
 ## stats 来自 RunStats.snapshot()；config 来自 config/game_config.json 的 scoring 段
-static func evaluate(stats: Dictionary, goal_meters: float, completed: bool, config: Dictionary) -> Dictionary:
+static func evaluate(stats: Dictionary, goal_meters: float, completed: bool, config: Dictionary,
+		distance_scale: float = 1.0) -> Dictionary:
 	var weights: Dictionary = config.get("weights", {}) if config.get("weights", {}) is Dictionary else {}
 	var w_distance := _to_float(weights.get("distance"), float(DEFAULT_WEIGHTS["distance"]))
 	var w_time := _to_float(weights.get("time"), float(DEFAULT_WEIGHTS["time"]))
@@ -37,6 +38,7 @@ static func evaluate(stats: Dictionary, goal_meters: float, completed: bool, con
 	var reward: Dictionary = config.get("reward", {}) if config.get("reward", {}) is Dictionary else {}
 
 	var distance := maxf(_to_float(stats.get("distance"), 0.0), 0.0)
+	var scaled_distance := distance * maxf(distance_scale, 0.001)
 	var elapsed := maxf(_to_float(stats.get("elapsed"), 0.0), 0.0)
 	var scrapes := maxi(_to_int(stats.get("scrapes"), 0), 0)
 	var collisions := maxi(_to_int(stats.get("collisions"), 0), 0)
@@ -48,7 +50,7 @@ static func evaluate(stats: Dictionary, goal_meters: float, completed: bool, con
 		avg_speed = distance / elapsed
 	var distance_score := 0.0
 	if goal_meters > 0.001:
-		distance_score = clampf(distance / goal_meters, 0.0, 1.0)
+		distance_score = clampf(scaled_distance / goal_meters, 0.0, 1.0)
 	var time_score := clampf(avg_speed / par_speed, 0.0, 1.0)
 	var clean_score := clampf(
 		1.0 - float(scrapes) / scrape_budget - float(collisions) / collision_budget, 0.0, 1.0)
@@ -71,6 +73,7 @@ static func evaluate(stats: Dictionary, goal_meters: float, completed: bool, con
 	return {
 		"total": total,
 		"stars": stars,
+		"completed": completed,
 		"avg_speed": avg_speed,
 		"distance": distance,
 		"elapsed": elapsed,
