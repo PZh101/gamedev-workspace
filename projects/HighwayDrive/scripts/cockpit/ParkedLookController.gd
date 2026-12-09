@@ -42,7 +42,7 @@ func setup(rig: VehicleCameraRig, vehicle) -> void:
 	_vehicle = vehicle
 	_cam = Camera3D.new()
 	_cam.name = "OrbitView"
-	_cam.cull_mask = CarDimensions.WORLD_RENDER_LAYER
+	_cam.cull_mask = CarDimensions.WORLD_RENDER_LAYER | CarDimensions.BODY_RENDER_LAYER
 	_cam.near = CockpitConfig.number("camera", "near", 0.2)
 	_cam.far = CockpitConfig.number("camera", "far", 3000.0)
 	add_child(_cam)

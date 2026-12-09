@@ -53,7 +53,7 @@ func _ready() -> void:
 	_chase_cam.name = "ChaseView"
 	_chase_cam.transform = _cockpit_xform()  # 过渡起点与驾驶位重合
 	_chase_cam.fov = fov
-	_chase_cam.cull_mask = CarDimensions.WORLD_RENDER_LAYER
+	_chase_cam.cull_mask = CarDimensions.WORLD_RENDER_LAYER | CarDimensions.BODY_RENDER_LAYER
 	_chase_cam.near = _cockpit_cam.near
 	_chase_cam.far = _cockpit_cam.far
 	add_child(_chase_cam)

@@ -20,6 +20,8 @@ var _damage: VehicleDamage
 var _damage_hud: DamageHUD
 var _facility_guide: FacilityGuide
 var _touch_controls: TouchControls
+# 结算：采集 + 算分 + 入账的协调器（UI 由 ResultPanel 依据结果字典渲染）
+var _settlement: RunSettlement
 
 func _enter_tree() -> void:
 	# 先回到基础配置，再按「关卡覆盖 < 用户设置」的顺序叠加；
@@ -42,6 +44,7 @@ func _ready() -> void:
 	_vehicle.initialize(_road)
 	_wire_wheel_effects()
 	_setup_gameplay()
+	_setup_settlement()
 	_setup_touch_controls()
 	_vehicle.speed_changed.connect(_hud.on_speed_changed)
 	_vehicle.parking_changed.connect(_hud.on_parking_changed)
@@ -125,6 +128,22 @@ func _setup_gameplay() -> void:
 		_road.get_services(), _road.get_viewpoints(), _road.get_route_length())
 	_vehicle.distance_changed.connect(_on_distance_for_screen)
 	_on_distance_for_screen(0.0)
+
+## 结算协调器：必须在本关的车辆 / 燃油 / 观景点都建好之后才能接信号。
+## scoring.enabled=false 时不创建，结算弹层退回"只有标题"的原样。
+func _setup_settlement() -> void:
+	if not bool(ConfigManager.get_value("scoring", "enabled", true)):
+		return
+	var level_id := "free"
+	var goal_meters := 0.0
+	if not LevelManager.current.is_empty():
+		level_id = str(LevelManager.current.get("id", "free"))
+		goal_meters = float(LevelManager.current.get("goal_value", 0.0)) \
+			* float(LevelManager.current.get("meters_per_unit", 1.0))
+	_settlement = RunSettlement.new()
+	_settlement.name = "RunSettlement"
+	add_child(_settlement)
+	_settlement.setup(_vehicle, _fuel, _viewpoint_tracker, level_id, goal_meters)
 
 ## 每物理帧推进玩法逻辑；耗尽燃油时把车辆动力切到跛行模式
 func _physics_process(delta: float) -> void:
@@ -500,10 +519,13 @@ func _resume() -> void:
 func _on_level_completed() -> void:
 	get_tree().paused = true
 	var level_name := str(LevelManager.current.get("name", ""))
+	var content: Control = null
+	if _settlement != null:
+		content = ResultPanel.build(_settlement.finalize(true))
 	_win_layer = _build_overlay("通关！%s 圆满结束" % level_name, [
 		["再来一次", _restart],
 		["返回主菜单", _go_main_menu],
-	])
+	], content)
 	_refresh_touch_active()
 
 ## 车损归零：暂停并弹出结算层，避免车辆继续前进
@@ -512,10 +534,13 @@ func _on_vehicle_destroyed() -> void:
 		return
 	get_tree().paused = true
 	AudioManager.play_impact(1.0)
+	var content: Control = null
+	if _settlement != null:
+		content = ResultPanel.build(_settlement.finalize(false))
 	_win_layer = _build_overlay("车辆损毁 · 行程结束", [
 		["重新开始", _restart],
 		["返回主菜单", _go_main_menu],
-	])
+	], content)
 	_refresh_touch_active()
 
 func _restart() -> void:
@@ -645,8 +670,8 @@ func _send_screen_drag(index: int, position: Vector2, relative: Vector2) -> void
 	event.relative = relative
 	Input.parse_input_event(event)
 
-## 通用弹层：半透明遮罩 + 面板 + 标题 + 按钮组（暂停态下可用）
-func _build_overlay(title: String, actions: Array) -> CanvasLayer:
+## 通用弹层：半透明遮罩 + 面板 + 标题 + 可选内容 + 按钮组（暂停态下可用）
+func _build_overlay(title: String, actions: Array, content: Control = null) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
@@ -681,6 +706,9 @@ func _build_overlay(title: String, actions: Array) -> CanvasLayer:
 	title_label.add_theme_font_size_override("font_size", 40)
 	title_label.add_theme_color_override("font_color", MenuUI.COL_ACCENT)
 	vbox.add_child(title_label)
+
+	if content != null:
+		vbox.add_child(content)
 
 	var first_button: Button
 	for action: Array in actions:

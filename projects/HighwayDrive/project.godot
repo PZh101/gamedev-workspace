@@ -27,6 +27,7 @@ DebugLogger="*res://scripts/DebugLogger.gd"
 UserSettings="*res://scripts/UserSettings.gd"
 AudioManager="*res://scripts/AudioManager.gd"
 DrivingSettings="*res://scripts/settings/DrivingSettings.gd"
+ProgressStore="*res://scripts/gameplay/ProgressStore.gd"
 
 [display]
 

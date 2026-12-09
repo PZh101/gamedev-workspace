@@ -33,6 +33,9 @@ extends Node3D
 ## 中控台 → 门内饰板 → 座椅 → 细节。
 ## 顺序有讲究：先长出体量，再长出框架，最后贴玻璃与饰件。
 ##
+## `vehicle.body_source = "glb"` 时，外部件改由 ImportedCarBody 从 GLB 实例化，
+## 上面这份顺序里只保留座舱 / 内饰部件；第一人称仪表、方向盘、中控与后视镜不受影响。
+##
 ## 用函数而不是常量数组：GDScript 的 const 不接受类引用作为元素，
 ## 而这里需要按类型批量实例化组件。
 ## 每项是 [组件脚本, 节点名]，节点名显式给出，不依赖运行时反射。
@@ -53,10 +56,37 @@ static func part_order() -> Array:
 		[CarDetails, "Details"],
 	]
 
+## 导入 GLB 车身时保留的座舱 / 内饰组件。
+## 外部件（外壳 / 车轮 / 灯具 / 温室 / 细节）由导入模型提供，
+## 仪表台、中控屏、座椅、玻璃等第一人称依赖的部件照旧装配。
+static func interior_part_order() -> Array:
+	return [
+		[CarGlazing, "Glazing"],
+		[CarInterior, "Interior"],
+		[CarDashboard, "Dashboard"],
+		[CarCenterStack, "CenterStack"],
+		[CarHvacPanel, "HvacPanel"],
+		[CarDoorTrim, "DoorTrim"],
+		[CarSeatTrim, "SeatTrim"],
+		[CarRearCabin, "RearCabin"],
+	]
+
 ## 装配整车。scale 统一缩放所有部件。
+## vehicle.body_source = "glb" 时用导入模型替换外部件；加载失败则回退全套程序化部件。
 func build(scale: float = 1.0) -> void:
 	self.scale = Vector3.ONE * maxf(scale, 0.05)
-	for entry: Array in part_order():
+	var parts := part_order()
+	if str(ConfigManager.get_value("vehicle", "body_source", "procedural")) == "glb":
+		var imported := ImportedCarBody.new()
+		imported.name = "ImportedBody"
+		add_child(imported)
+		imported.build(scale)
+		if imported.is_loaded():
+			parts = interior_part_order()
+		else:
+			remove_child(imported)
+			imported.queue_free()
+	for entry: Array in parts:
 		var part: CarPart = (entry[0] as Script).new()
 		part.name = entry[1]
 		add_child(part)

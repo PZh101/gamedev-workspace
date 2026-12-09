@@ -11,10 +11,10 @@
 # 它让基线能自证对应的是哪一份代码：源码变了而截图没变，说明这次改动
 # 不影响车外画面；源码变了、截图也变了，基线就该刷新。
 
-code_sha256 = 47e1a2efbdc721f638f2bc7daf9d51280857ef3991d76c580e11fe62859dda31
+code_sha256 = a6ea126875aedd4c9fea9818698d2a1894241a98b19985496110561508de1688
 
-5d7cf2a53b0bc2ee171f8fcac490df15  ext_01_front34.png
-c6e541ca28d0ed9ac519571a58766057  ext_02_side.png
-c6c6861d782b49679200fbf1612aa5bb  ext_03_rear34.png
-ebaf0135f4caf22386a03f6aec937edb  ext_04_top.png
-a250a97a550e94d520461b0994edf602  ext_05_cabin.png
+bd360c360a70cf17fdebc8aa7b5b60c8  ext_01_front34.png
+28ca7105f438361684cf200491604672  ext_02_side.png
+307c4c0a95178a11110788dd86da015d  ext_03_rear34.png
+80eb77cacbeae91049b08f9389680ad3  ext_04_top.png
+bcd889aec4704d047ef9c0c78ca572dc  ext_05_cabin.png

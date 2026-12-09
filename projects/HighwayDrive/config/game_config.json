@@ -13,7 +13,15 @@
     "low_speed_steer_floor": 2.0,
     "reverse_enabled": true,
     "reverse_max_speed": 8.0,
-    "reverse_accel": 6.0
+    "reverse_accel": 6.0,
+    "body_source": "glb",
+    "imported_body": {
+      "path": "res://assets/models/conceptcar_2011/conceptcar_2011.glb",
+      "scale": 0.33,
+      "rotation_deg": -90.0,
+      "offset": [0.0, 0.0, 0.0],
+      "target_length": 4.10
+    }
   },
   "boundary": {
     "wall_friction_decel": 30.0
@@ -51,6 +59,22 @@
     "impact_damage_per_mps": 0.5,
     "scrape_damage_per_mps": 1.2,
     "min_speed": 2.0
+  },
+  "scoring": {
+    "enabled": true,
+    "weights": {
+      "distance": 0.5,
+      "time": 0.3,
+      "clean": 0.2
+    },
+    "star_thresholds": [0.0, 0.6, 0.85],
+    "par_avg_speed_mps": 25.0,
+    "clean_scrape_budget": 6.0,
+    "reward": {
+      "per_km": 2.0,
+      "per_viewpoint": 30.0,
+      "star_bonus": [0, 50, 120]
+    }
   },
   "endless": {
     "overrides": {
@@ -242,7 +266,7 @@
   "levels": [
     {
       "id": "journey",
-      "name": "唐僧取经路",
+      "name": "G1",
       "desc": "西行取经，功德圆满",
       "goal_value": 100,
       "unit": "里",
@@ -258,7 +282,7 @@
     },
     {
       "id": "g318",
-      "name": "国道 G318",
+      "name": "G2",
       "desc": "翻山越岭，多弯多坡",
       "goal_value": 50,
       "unit": "公里",

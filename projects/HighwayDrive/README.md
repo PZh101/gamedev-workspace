@@ -8,13 +8,14 @@
 - 入口场景：`res://scenes/MainMenu.tscn`
 - 目标平台：Windows / Linux（x86_64）/ Android（arm64-v8a，minSdk 21，targetSdk 34）
 - 分辨率：1280×720
+- 第三方依赖：`addons/godot-sqlite`（Godot SQLite GDExtension v4.3，MIT 许可，`compatibility_minimum = 4.1`）。已裁剪为只保留 Windows x86_64 / Linux x86_64 / Android arm64+x86_64 的 debug 与 release 库；三平台导出均需这些二进制，缺一个该平台就无法加载
 
 ## 玩法
 
 - 启动后进入**主菜单**：一级首页（开始游戏 / 游戏帮助 / 游戏设置 / 退出游戏，动态夜景公路背景），二级页面为关卡选择卡片（含无尽公路）、分类帮助与设置；键盘 ↑↓ 选择、Enter 确认，Esc 逐级返回，首页按 Esc 或点"退出游戏"会弹出退出确认
 - 当前关卡（目标按闭环一圈约 12.6 km 标定，一局约 10 分钟）：
-  - **唐僧取经路**：西行取经，目标 100 里（50 km，约 4 圈），功德圆满
-  - **国道 G318**：翻山越岭，目标 50 公里（约 4 圈），山路多弯多坡、高山更多
+  - **G1**：西行取经，目标 100 里（50 km，约 4 圈），功德圆满
+  - **G2**：翻山越岭，目标 50 公里（约 4 圈），山路多弯多坡、高山更多
 - 屏幕顶部显示关卡里程进度，达到目标即**通关**（弹出结算：再来一次 / 返回主菜单）
 - 游戏中按 **Esc** 暂停（继续行驶 / 驾驶设置 / 返回主菜单）；也可选**无尽公路**无目标行驶：没有油耗、服务区与倒车，唯一机制是**车损**——贴道路边缘刮蹭时按当前车速扣车辆健康，健康归零即游戏结束（弹出重新开始 / 返回主菜单）
 - 主菜单提供**游戏帮助**（游戏介绍 / 操作方式 / 关卡目标 / 驾驶提示 / 关于，左侧分类导航）；**游戏设置**支持显示模式（窗口 / 全屏 / 无边框全屏）、窗口尺寸与垂直同步，即时生效并保存到 `user://settings.json`
@@ -39,6 +40,7 @@
 - **设施停车区**：观景点与服务区的判定圈内，护栏边界自动让开（其余路段仍限制在路面内），车辆可正常驶下公路停进设施；驶出判定圈后护栏重新生效。公路与停车区之间铺有**与路面同色的沥青引道**（入口处的白色边线被压在沥青下），不再隔着一条草带
 - **车机屏导航**：中控屏两行实时显示「下一个服务区」与「下一个未收录观景点」的沿路距离（按闭环里程计算，越过整圈自动回绕；到达显示「已到达」，观景点全部收录后显示「已全部收录」），不再显示沿途天气。无尽公路没有服务区，主行改为下一个观景点、副行标注「无尽公路」
 - **车道方向箭头**：每条车道中心按固定间距画白色平面箭头，右侧两车道（玩家起步一侧）指向沿路前进方向、左侧两车道反向，顺箭头行驶即可避免走反；间距由 `road.arrow_spacing` 控制，箭头只是地面标记，不参与驾驶判定
+- **结算评分与金币**：通关或车辆损毁时弹出结算层，按「里程 / 用时 / 驾驶」三项加权算总分并给 1~3 星（未通关不给星），同时按里程、本局新收录观景点与星级发放金币；破纪录（星级 / 用时 / 平均车速）会在结算层标注。最佳成绩与金币余额存入 SQLite（`user://progress.db`，由 `scripts/gameplay/ProgressStore.gd` 统一读写），中断退出不结算、不发币
 - **驾驶设置**：主菜单与暂停菜单均有入口，分「动力 / 油耗 / 设施 / 按键 / 视角」五页：油门加速度、最高车速、刹车强度、倒车限速、油耗倍率、油箱容量、加油速度、低油阈值、每段服务区数量、服务区偏移与判定半径、观景点开关、8 个功能键改绑（冲突提示）、默认视角、FOV、追尾距离/高度、环视灵敏度。设置自动保存到 `user://driving_settings.json`；动力/油耗/按键/视角即时生效，服务区分布等生成期参数需重新开始本关
 - **停车环视**：驻车停稳后按住鼠标右键拖动，可 360° 绕车查看四周，滚轮拉近拉远；松开右键平滑回到原驾驶舱/追尾视角，车辆朝向与档位不受影响
 
@@ -89,6 +91,8 @@
 | vehicle | `steer_rate` / `steer_return_rate` | 打方向速度 / 松手回正速度 |
 | vehicle | `max_yaw_rate` | 满舵时的航向角速率上限（弧度/秒），决定转向极限 |
 | vehicle | `recovery_rate` | 离开边界后速度恢复速率 |
+| vehicle | `body_source` | 车身来源：`procedural` = 原程序化占位车身；`glb` = 用 `assets/models/conceptcar_2011` 替换**车外**外观（座舱、仪表、方向盘、AR、后视镜保留） |
+| vehicle | `imported_body` | GLB 车身的 `path` / `scale` / `rotation_deg` / `offset` / `target_length`；按包围盒自动居中并让轮胎贴地，加载失败自动回退程序化车身 |
 | boundary | `slowdown_factor` | 碰边界时的速度折减系数 |
 | road | `width` / `lanes` / `curvature_amplitude` | 路宽 / 车道数（4 = 双向四车道，决定车道分界虚线）/ 弯道曲率振幅 |
 | road | `marker_spacing` / `tree_spacing` | 车道虚线 / 行道树间距（米） |
@@ -151,6 +155,11 @@
 | cockpit | `ar_hud_bar_full_accel` | 进度条填满对应的加速度（m/s²），与各家发动机的 `throttle_rate` 对照调整 |
 | cockpit | `ar_hud_bar_width` / `ar_hud_bar_height` / `ar_hud_bar_y` / `ar_hud_bar_base_alpha` | 进度条长度 / 高度 / 相对文字的纵向偏移 / 深色底槽不透明度（底槽保证在红色引擎盖或亮路面上都有对比） |
 | cockpit | `ar_hud_color_accel` / `ar_hud_color_decel` | 加速（青绿，与红色引擎盖互补）/ 减速（琥珀黄，靠高明度与红色拉开）提示色 |
+| scoring | `enabled` | 是否启用结算评分与金币（关闭后结算层只有标题，不入账） |
+| scoring | `weights.distance` / `weights.time` / `weights.clean` | 三项得分权重（里程 / 用时 / 驾驶） |
+| scoring | `star_thresholds` | 1/2/3 星的总分门槛（必须三个非负且不递减，否则整段回退默认 `[0.0, 0.6, 0.85]`） |
+| scoring | `par_avg_speed_mps` / `clean_scrape_budget` | 用时分满分对应的平均车速（m/s）/ 驾驶分归零对应的刮蹭次数 |
+| scoring | `reward.per_km` / `reward.per_viewpoint` / `reward.star_bonus` | 每公里金币 / 每个新收录观景点金币 / 1~3 星额外金币 |
 | debug | `enabled` | 是否输出调试日志 |
 | audio | `enabled` / `master_volume` | 音效总开关 / 主音量兜底值（游戏设置页的滑条优先，存于 `user://settings.json`） |
 | audio | `sfx_volume` / `ambient_volume` / `ui_volume` | 音效 / 环境音 / UI 音量（0~1，各自独立总线） |
@@ -202,6 +211,12 @@ scripts/
   VehicleDamage.gd        车损状态机：刮蹭时按车速扣健康度 / 归零结算（纯逻辑，无 UI）
   DamageHUD.gd            车损 HUD：右下车辆健康条（无尽公路）
   FacilityGuide.gd        车机屏导航：下一个服务区 / 未收录观景点的沿路距离（纯计算）
+  gameplay/               结算层（逻辑与表现分离）
+    RunStats.gd           本局采集器：里程 / 用时 / 刮蹭 / 收录 / 耗油（纯累计，无表现）
+    ScoreCalculator.gd    纯函数算分：分项得分 + 星级 + 金币（无副作用，可单独验证边界）
+    RunSettlement.gd      结算协调器：接信号 → 采集 → 算分 → 入账，同一局只结算一次
+    ProgressStore.gd      进度存储（autoload）：SQLite 读写最佳成绩与金币余额，打不开库时降级内存
+    ResultPanel.gd        结算内容构建：只把结果字典渲染成控件
   settings/
     DrivingSettings.gd    驾驶设置（autoload）：用户覆盖 / 按键改绑 / 持久化 / 叠加到 ConfigManager
   menu/
