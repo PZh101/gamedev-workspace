@@ -11,8 +11,9 @@ var _goal_meters := 0.0
 var _finalized := false
 var _last_result: Dictionary = {}
 
-## vehicle / fuel / tracker 允许为 null（对应机制被关闭的关卡）
-func setup(vehicle: Node, fuel: Node, tracker: Node, level_id: String, goal_meters: float) -> void:
+## vehicle / fuel / tracker / traffic 允许为 null（对应机制被关闭的关卡）
+func setup(vehicle: Node, fuel: Node, tracker: Node, level_id: String, goal_meters: float,
+		traffic: Node = null) -> void:
 	_level_id = level_id
 	_goal_meters = maxf(goal_meters, 0.0)
 	_stats = RunStats.new()
@@ -26,6 +27,8 @@ func setup(vehicle: Node, fuel: Node, tracker: Node, level_id: String, goal_mete
 		tracker.captured.connect(_stats.on_viewpoint_captured)
 	if fuel != null:
 		fuel.fuel_changed.connect(_on_fuel_ratio)
+	if traffic != null:
+		traffic.collided.connect(_stats.on_traffic_collision)
 
 func is_finalized() -> bool:
 	return _finalized

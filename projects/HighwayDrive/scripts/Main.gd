@@ -20,6 +20,8 @@ var _damage: VehicleDamage
 var _damage_hud: DamageHUD
 var _facility_guide: FacilityGuide
 var _touch_controls: TouchControls
+# 交通车辆：生成 / 回收 / 与玩家的矩形碰撞（只减速 + 扣驾驶分，不扣健康度）
+var _traffic: TrafficSystem
 # 结算：采集 + 算分 + 入账的协调器（UI 由 ResultPanel 依据结果字典渲染）
 var _settlement: RunSettlement
 
@@ -79,6 +81,9 @@ func _ready() -> void:
 	# 触屏控件自检：模拟两指「右转 + 油门」与一次手刹点按，截图后退出
 	if OS.get_cmdline_user_args().has("--touch-shot"):
 		_run_touch_shot()
+	# 交通车辆自检：-- --traffic-shot 打印车辆数量与最近一辆车的相对位置后退出
+	if OS.get_cmdline_user_args().has("--traffic-shot"):
+		_run_traffic_shot()
 
 ## 轮下特效装配：挂在 Vehicle 下，监听地表状态与速度信号
 func _wire_wheel_effects() -> void:
@@ -128,6 +133,12 @@ func _setup_gameplay() -> void:
 		_road.get_services(), _road.get_viewpoints(), _road.get_route_length())
 	_vehicle.distance_changed.connect(_on_distance_for_screen)
 	_on_distance_for_screen(0.0)
+	# 交通车辆：道路生成完成后装配（关闭时内部直接返回，不创建车辆）
+	_traffic = TrafficSystem.new()
+	_traffic.name = "TrafficSystem"
+	add_child(_traffic)
+	_traffic.setup(_road)
+	_traffic.collided.connect(_on_traffic_collided)
 
 ## 结算协调器：必须在本关的车辆 / 燃油 / 观景点都建好之后才能接信号。
 ## scoring.enabled=false 时不创建，结算弹层退回"只有标题"的原样。
@@ -143,11 +154,12 @@ func _setup_settlement() -> void:
 	_settlement = RunSettlement.new()
 	_settlement.name = "RunSettlement"
 	add_child(_settlement)
-	_settlement.setup(_vehicle, _fuel, _viewpoint_tracker, level_id, goal_meters)
+	_settlement.setup(_vehicle, _fuel, _viewpoint_tracker, level_id, goal_meters, _traffic)
 
 ## 每物理帧推进玩法逻辑；耗尽燃油时把车辆动力切到跛行模式
 func _physics_process(delta: float) -> void:
-	if _viewpoint_tracker == null and _fuel == null and _damage == null:
+	if _viewpoint_tracker == null and _fuel == null and _damage == null \
+			and _traffic == null:
 		return
 	var pos: Vector3 = _vehicle.global_position
 	# 判定「停稳」与油耗都用速度大小：倒车同样是移动，不能算停车
@@ -162,6 +174,9 @@ func _physics_process(delta: float) -> void:
 		_vehicle.set_power_scale(power_scale)
 	if _damage != null:
 		_damage.update(delta, speed, _vehicle.is_boundary_hit())
+	if _traffic != null:
+		# 动量守恒要用带符号车速（倒车为负），油耗/打卡仍用上面的速度绝对值
+		_traffic.update(delta, pos, _vehicle.get_speed(), _vehicle)
 
 ## 调试截图：验证驾驶舱 AR 抬头提示的三种状态（仅 --ar-shot 参数时启用）
 func _capture_ar_shots() -> void:
@@ -210,6 +225,54 @@ func _run_auto_drive() -> void:
 	await get_tree().create_timer(0.9).timeout
 	await _save_shot("auto_05_parking")
 	Input.action_release("parking_brake")
+	await get_tree().process_frame
+	get_tree().quit()
+
+## 交通车辆自检：跑一小段直行，打印车辆数量与最近车辆相对位置，并截一张图；
+## 随后在正前方同一车道注入一辆慢车，验证命中后玩家确实减速且信号只发一次。
+## 供无人值守验证"车真的生成在路上、位姿与朝向正确、碰撞链路通"。
+func _run_traffic_shot() -> void:
+	await get_tree().create_timer(0.6).timeout
+	Input.action_press("throttle", 1.0)
+	await get_tree().create_timer(2.5).timeout
+	await _save_shot("traffic_01_drive")
+	var count := _traffic.get_vehicle_count() if _traffic != null else -1
+	var nearest := ""
+	var best := INF
+	var types: Array[String] = []
+	if _traffic != null:
+		var player_mileage: float = _traffic.get_player_mileage()
+		for v in _traffic.get_vehicles():
+			types.append(v.type_id)
+			var rel := v.ahead_of(player_mileage)
+			if absf(rel) < absf(best):
+				best = rel
+				nearest = "%s lateral=%.2f speed=%.1f dir=%d" % [
+					v.type_id, v.lateral, v.speed, v.direction]
+	print("TRAFFIC_SELFTEST count=%d types=%s nearest=%s rel=%.1f" % [
+		count, ",".join(types), nearest, best])
+	# 纯函数动量守恒校验：等式两边总动量相等
+	var p := TrafficSystem.collide_velocities(20.0, 0.0, 1400.0, 6000.0, 0.2)
+	var p_before := 1400.0 * 20.0
+	var p_after := 1400.0 * float(p[0]) + 6000.0 * float(p[1])
+	print("TRAFFIC_MOMENTUM before=%.1f after=%.1f delta=%.6f v1=%.3f v2=%.3f" % [
+		p_before, p_after, absf(p_after - p_before), float(p[0]), float(p[1])])
+	# 碰撞链路：正前方同车道 30m 放一辆静止车，持续给油 3 秒，
+	# 验证命中一次、玩家被限速在前车后面（不穿过去）
+	var hits := [0]
+	var on_hit := func(_speed: float) -> void:
+		hits[0] += 1
+	_traffic.collided.connect(on_hit)
+	var speed_before: float = _vehicle.get_speed()
+	var blocker := _traffic.debug_spawn(30.0, _traffic.get_player_lateral(), 0.0)
+	var blocker_before: float = blocker.velocity_along_player() if blocker != null else 0.0
+	await get_tree().create_timer(3.0).timeout
+	await _save_shot("traffic_02_collision")
+	var blocker_after: float = blocker.velocity_along_player() if blocker != null else 0.0
+	var block_rel: float = blocker.ahead_of(_traffic.get_player_mileage()) if blocker != null else INF
+	print("TRAFFIC_COLLISION hits=%d speed_before=%.1f speed_after=%.1f blocker=%.1f→%.1f gap=%.1f" % [
+		hits[0], speed_before, _vehicle.get_speed(), blocker_before, blocker_after, block_rel])
+	Input.action_release("throttle")
 	await get_tree().process_frame
 	get_tree().quit()
 
@@ -437,6 +500,10 @@ func _on_vehicle_state_changed(state: int) -> void:
 func _on_surface_changed(kind: int) -> void:
 	AudioManager.set_ambient("rain", 1.0 if kind == 1 else 0.0)
 	AudioManager.set_ambient("wind", 0.5 if kind != 2 else 0.3)
+
+## 撞上交通车辆：播一次撞击音（减速已在 TrafficSystem 内施加，扣分由结算层采集）
+func _on_traffic_collided(_impact_speed: float) -> void:
+	AudioManager.play_impact(1.0)
 
 func _fmt_num(v: float) -> String:
 	if v < 10000.0:

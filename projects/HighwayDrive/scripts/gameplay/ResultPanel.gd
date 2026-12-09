@@ -27,10 +27,11 @@ static func build(result: Dictionary) -> Control:
 		_percent(parts.get("clean", 0.0)),
 	], 22, COLOR_TEXT)
 
-	_add_line(vbox, "平均车速 %.0f km/h  ·  用时 %s  ·  刮蹭 %d 次  ·  收录观景点 %d" % [
+	_add_line(vbox, "平均车速 %.0f km/h  ·  用时 %s  ·  刮蹭 %d 次  ·  撞车 %d 次  ·  收录观景点 %d" % [
 		float(result.get("avg_speed", 0.0)) * 3.6,
 		_format_time(float(result.get("elapsed", 0.0))),
 		int(result.get("scrapes", 0)),
+		int(result.get("collisions", 0)),
 		int(result.get("captures", 0)),
 	], 20, COLOR_MUTED)
 

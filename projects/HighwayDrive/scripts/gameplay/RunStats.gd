@@ -9,6 +9,7 @@ extends Node
 ##   elapsed   本局行驶用时（秒）；游戏暂停时不累计（节点随场景树暂停）
 ##   distance  已行驶里程（米），取信号里的最大值，避免倒退时里程回退
 ##   scrapes   刮蹭护栏次数（进入边界碰撞态的次数）
+##   collisions 撞上交通车辆的次数（TrafficSystem.collided 信号）
 ##   captures  本局新收录的观景点数量
 ##   fuel_used 本局累计耗油（升），按油量比例推算
 
@@ -21,6 +22,7 @@ var _finished := false
 var _elapsed := 0.0
 var _distance := 0.0
 var _scrapes := 0
+var _collisions := 0
 var _captures := 0
 var _fuel_used := 0.0
 
@@ -31,6 +33,7 @@ func begin() -> void:
 	_elapsed = 0.0
 	_distance = 0.0
 	_scrapes = 0
+	_collisions = 0
 	_captures = 0
 	_fuel_used = 0.0
 
@@ -50,6 +53,10 @@ func on_distance(meters: float) -> void:
 func on_vehicle_state(state: int) -> void:
 	if state == BOUNDARY_HIT:
 		_scrapes += 1
+
+## 交通碰撞信号：每命中一次记 1（冷却时间内不会重复发信号）
+func on_traffic_collision(_impact_speed: float) -> void:
+	_collisions += 1
 
 ## 观景点收录信号：本局每收录一次记 1（信号可能重放同一进度，不做去重）
 func on_viewpoint_captured(_zone: Dictionary, _count: int, _total: int) -> void:
@@ -72,6 +79,7 @@ func snapshot() -> Dictionary:
 		"elapsed": _elapsed,
 		"distance": _distance,
 		"scrapes": _scrapes,
+		"collisions": _collisions,
 		"captures": _captures,
 		"fuel_used": _fuel_used,
 	}

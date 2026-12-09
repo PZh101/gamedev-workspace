@@ -60,6 +60,62 @@
     "scrape_damage_per_mps": 1.2,
     "min_speed": 2.0
   },
+  "traffic": {
+    "enabled": true,
+    "density_per_km": 10.0,
+    "spawn_ahead_m": 1600.0,
+    "despawn_behind_m": 120.0,
+    "min_gap_m": 30.0,
+    "spawn_attempts": 4,
+    "speed_range_mps": [20.0, 32.0],
+    "oncoming_ratio": 0.4,
+    "model_replace_ratio": 0.6,
+    "vehicle_types": [
+      {
+        "id": "police_car",
+        "length": 4.5,
+        "width": 1.7,
+        "height": 1.2,
+        "mass": 1500.0,
+        "model": "res://assets/models/police_car/scene.gltf",
+        "color": [0.72, 0.75, 0.8]
+      },
+      {
+        "id": "suv",
+        "length": 4.8,
+        "width": 1.95,
+        "height": 1.75,
+        "mass": 1800.0,
+        "model": "",
+        "color": [0.2, 0.32, 0.52]
+      },
+      {
+        "id": "van",
+        "length": 5.6,
+        "width": 2.05,
+        "height": 2.3,
+        "mass": 2200.0,
+        "model": "",
+        "color": [0.86, 0.82, 0.7]
+      },
+      {
+        "id": "road_roller",
+        "length": 4.0,
+        "width": 2.05,
+        "height": 3.05,
+        "mass": 6000.0,
+        "model": "res://assets/models/road_roller_truck/scene.gltf",
+        "color": [0.55, 0.24, 0.2]
+      }
+    ],
+    "collision": {
+      "player_length": 4.1,
+      "player_half_width": 0.75,
+      "player_mass": 1400.0,
+      "restitution": 0.2,
+      "cooldown_s": 1.0
+    }
+  },
   "scoring": {
     "enabled": true,
     "weights": {
@@ -70,6 +126,7 @@
     "star_thresholds": [0.0, 0.6, 0.85],
     "par_avg_speed_mps": 25.0,
     "clean_scrape_budget": 6.0,
+    "clean_collision_budget": 3.0,
     "reward": {
       "per_km": 2.0,
       "per_viewpoint": 30.0,
@@ -855,6 +912,7 @@
     "engine_volume": 0.85,
     "engine_pitch_min": 0.8,
     "engine_pitch_max": 1.6,
+    "engine_crossfade_ratio": 0.35,
     "engine_lowpass_hz": 4500.0,
     "engine_eq_db": [3.0, 2.0, 1.0, 0.0, -1.0, -2.0]
   },

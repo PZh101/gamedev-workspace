@@ -40,6 +40,7 @@
 - **设施停车区**：观景点与服务区的判定圈内，护栏边界自动让开（其余路段仍限制在路面内），车辆可正常驶下公路停进设施；驶出判定圈后护栏重新生效。公路与停车区之间铺有**与路面同色的沥青引道**（入口处的白色边线被压在沥青下），不再隔着一条草带
 - **车机屏导航**：中控屏两行实时显示「下一个服务区」与「下一个未收录观景点」的沿路距离（按闭环里程计算，越过整圈自动回绕；到达显示「已到达」，观景点全部收录后显示「已全部收录」），不再显示沿途天气。无尽公路没有服务区，主行改为下一个观景点、副行标注「无尽公路」
 - **车道方向箭头**：每条车道中心按固定间距画白色平面箭头，右侧两车道（玩家起步一侧）指向沿路前进方向、左侧两车道反向，顺箭头行驶即可避免走反；间距由 `road.arrow_spacing` 控制，箭头只是地面标记，不参与驾驶判定
+- **交通车辆**：路面上按密度维持一批车辆，右侧车道与玩家同向、左侧车道对向，各自按固定车速行驶并与前车保持间距。车型按 `traffic.model_replace_ratio`（默认 0.6）随机抽取：**带 `model` 路径的车型用导入的低模**（`police_car` 警车 / `road_roller` 压路机，位于 `assets/models/`），其余用占位几何体（suv / van），加载失败自动回退占位体。车辆只在生成窗口**远端**（约 0.85~1.0 倍 `spawn_ahead_m`）的雾中生成，玩家看到的是由远及近的过程，不会在视野中凭空出现。**撞上前车按一维动量守恒计算双方碰后速度**（`traffic.collision.player_mass` / 各车型 `mass` / `restitution`）：重的车（如压路机）撞后玩家被撞退更多；只扣驾驶分，不扣健康度、不会结束游戏，一次接触只记一次；玩家停在观景点 / 服务区判定圈内时不做碰撞判定
 - **结算评分与金币**：通关或车辆损毁时弹出结算层，按「里程 / 用时 / 驾驶」三项加权算总分并给 1~3 星（未通关不给星），同时按里程、本局新收录观景点与星级发放金币；破纪录（星级 / 用时 / 平均车速）会在结算层标注。最佳成绩与金币余额存入 SQLite（`user://progress.db`，由 `scripts/gameplay/ProgressStore.gd` 统一读写），中断退出不结算、不发币
 - **驾驶设置**：主菜单与暂停菜单均有入口，分「动力 / 油耗 / 设施 / 按键 / 视角」五页：油门加速度、最高车速、刹车强度、倒车限速、油耗倍率、油箱容量、加油速度、低油阈值、每段服务区数量、服务区偏移与判定半径、观景点开关、8 个功能键改绑（冲突提示）、默认视角、FOV、追尾距离/高度、环视灵敏度。设置自动保存到 `user://driving_settings.json`；动力/油耗/按键/视角即时生效，服务区分布等生成期参数需重新开始本关
 - **停车环视**：驻车停稳后按住鼠标右键拖动，可 360° 绕车查看四周，滚轮拉近拉远；松开右键平滑回到原驾驶舱/追尾视角，车辆朝向与档位不受影响
@@ -159,11 +160,22 @@
 | scoring | `weights.distance` / `weights.time` / `weights.clean` | 三项得分权重（里程 / 用时 / 驾驶） |
 | scoring | `star_thresholds` | 1/2/3 星的总分门槛（必须三个非负且不递减，否则整段回退默认 `[0.0, 0.6, 0.85]`） |
 | scoring | `par_avg_speed_mps` / `clean_scrape_budget` | 用时分满分对应的平均车速（m/s）/ 驾驶分归零对应的刮蹭次数 |
+| scoring | `clean_collision_budget` | 驾驶分归零对应的撞车次数（与刮蹭预算各自独立扣减） |
+| traffic | `enabled` / `density_per_km` | 交通车辆总开关 / 每公里车辆数（按生成窗口长度折算成目标辆数） |
+| traffic | `spawn_ahead_m` / `despawn_behind_m` | 生成窗口：前方多远（米）的雾中补车 / 落到身后多远即回收。车只在窗口远端 85%~100% 处生成，保证由远及近进入视野 |
+| traffic | `min_gap_m` / `spawn_attempts` | 同车道最小车距（米，跟车让行与生成间距都用它）/ 每帧最多尝试生成几次 |
+| traffic | `speed_range_mps` / `oncoming_ratio` | 车速范围 [最小, 最大]（m/s）/ 新生成车辆落在对向车道的概率 |
+| traffic | `model_replace_ratio` | 新车使用带 `model` 路径车型的概率（0=全占位，1=全导入模型；某一类车型为空时自动回退到另一类） |
+| traffic | `vehicle_types` | 车型表：`id` / `length` / `width` / `height` / `mass` / `color` / `model`（`model` 为空用占位几何体，填路径则加载外部模型并按 `length` 缩放贴地；`mass` 用于动量守恒，已导入警车与压路机两个 glTF） |
+| traffic | `collision.player_length` / `player_half_width` | 玩家车辆的碰撞矩形尺寸（米） |
+| traffic | `collision.player_mass` / `restitution` | 玩家车质量（kg）/ 恢复系数（0=碰后同速，1=完全弹性）；与车型 `mass` 一起按一维动量守恒算双方碰后速度 |
+| traffic | `collision.cooldown_s` | 两次碰撞计数之间的最短间隔（秒）；同一次接触只记一次 |
 | scoring | `reward.per_km` / `reward.per_viewpoint` / `reward.star_bonus` | 每公里金币 / 每个新收录观景点金币 / 1~3 星额外金币 |
 | debug | `enabled` | 是否输出调试日志 |
 | audio | `enabled` / `master_volume` | 音效总开关 / 主音量兜底值（游戏设置页的滑条优先，存于 `user://settings.json`） |
 | audio | `sfx_volume` / `ambient_volume` / `ui_volume` | 音效 / 环境音 / UI 音量（0~1，各自独立总线） |
 | audio | `engine_volume` / `engine_pitch_min` / `engine_pitch_max` | 引擎声音量 / 音调随速度变化的上下限 |
+| audio | `engine_crossfade_ratio` | 引擎声从日常引擎（低速层）切换到 V8 轰鸣（高速层）的速度比中心，0~1；切换区半宽 0.2 |
 | audio | `engine_lowpass_hz` / `engine_eq_db` | 引擎专用总线的低通截止频率 / 六段均衡增益（32/100/320/1k/3.2k/10k Hz，dB），用于压高频"哒哒"感、抬低频 |
 | touch | `enabled` / `button_scale` / `opacity` | 触屏控件总开关 / 按钮整体缩放 / 未按下时的透明度 |
 | touch | `steer_strength` / `pedal_strength` | 虚拟转向键与踏板按到底时的输入强度（0.1~1.0） |
@@ -212,11 +224,17 @@ scripts/
   DamageHUD.gd            车损 HUD：右下车辆健康条（无尽公路）
   FacilityGuide.gd        车机屏导航：下一个服务区 / 未收录观景点的沿路距离（纯计算）
   gameplay/               结算层（逻辑与表现分离）
-    RunStats.gd           本局采集器：里程 / 用时 / 刮蹭 / 收录 / 耗油（纯累计，无表现）
+    RunStats.gd           本局采集器：里程 / 用时 / 刮蹭 / 撞车 / 收录 / 耗油（纯累计，无表现）
     ScoreCalculator.gd    纯函数算分：分项得分 + 星级 + 金币（无副作用，可单独验证边界）
     RunSettlement.gd      结算协调器：接信号 → 采集 → 算分 → 入账，同一局只结算一次
     ProgressStore.gd      进度存储（autoload）：SQLite 读写最佳成绩与金币余额，打不开库时降级内存
     ResultPanel.gd        结算内容构建：只把结果字典渲染成控件
+  traffic/                交通车辆层
+    TrafficConfig.gd      交通配置的数据源（唯一读取口，带边界保护）
+    TrafficPath.gd        交通用的道路路径（纯数据：累计里程 / 里程↔位置互查 / 闭环回绕）
+    TrafficModel.gd       车辆外观构建器：占位几何体，或按 `model` 路径加载外部模型（失败回退占位体）
+    TrafficVehicle.gd     单辆车：持有里程 / 车道 / 速度并把自己摆到路面上（不含判定）
+    TrafficSystem.gd      交通装配器：生成窗口 / 回收 / 跟车让行 / 与玩家的矩形碰撞（发 collided 信号）
   settings/
     DrivingSettings.gd    驾驶设置（autoload）：用户覆盖 / 按键改绑 / 持久化 / 叠加到 ConfigManager
   menu/
@@ -253,7 +271,7 @@ scripts/
     SteeringWheel.gd      方向盘 + 转向柱
     ArHud.gd              挡风玻璃 AR 抬头提示（迟滞与淡入淡出状态机全封装在此）
     MirrorRig.gd          后视镜组：车内镜 + 左右侧镜，副视口降频轮询
-    EngineAudio.gd        引擎声组件：监听速度信号映射音量与音调，静止淡出静音
+    EngineAudio.gd        引擎声组件：双层循环（日常引擎低速 / V8 轰鸣高速）按速度交叉淡入淡出，静止淡出静音
     ParkedLookController.gd 停车环视：驻车停稳后右键绕车查看，松开补间回原视角
   road/                   道路生成层
     RoadConstants.gd      道路沿线植被的外观规格（唯一数据源）
@@ -370,7 +388,7 @@ scripts/
   `-AndroidKeystore <path> -AndroidKeystoreUser <alias> -AndroidKeystorePassword <pass>`。
 - 应用图标由 `tools/make_icons.ps1` 生成：`assets/icons/icon_512.png`（桌面/项目图标）、
   `icon_192.png`（传统启动图标）、`icon_fg_432.png` / `icon_bg_432.png`（自适应前景/背景）。
-- Android 预设包名为 `com.highwaydrive.game`、versionCode 2 / versionName 0.5.1；
+- Android 预设包名为 `com.highwaydrive.game`、versionCode 3 / versionName 0.6.0；
   上架前需改成自己的唯一包名并递增版本。
 - 密钥库**不写进** `export_presets.cfg`：构建时通过环境变量
   `GODOT_ANDROID_KEYSTORE_RELEASE_PATH / _USER / _PASSWORD` 注入（`tools/build_game.ps1`

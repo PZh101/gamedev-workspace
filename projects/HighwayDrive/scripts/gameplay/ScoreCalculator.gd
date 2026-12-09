@@ -8,7 +8,7 @@ extends RefCounted
 ## 分项（各自归一到 0~1，再按 weights 加权求和）：
 ##   distance  已行驶里程 / 关卡目标里程
 ##   time      平均车速 / par_avg_speed_mps（用时为 0 时按 0 分处理）
-##   clean     1 - 刮蹭次数 / clean_scrape_budget
+##   clean     1 - 刮蹭次数 / clean_scrape_budget - 撞车次数 / clean_collision_budget
 ## 星级：只有通关才有星；总分与 star_thresholds 比较（1/2/3 星）。
 ## 奖励：里程奖励 + 本局收录观景点奖励 + 星级奖励，三项均为非负。
 
@@ -17,6 +17,7 @@ const DEFAULT_THRESHOLDS := [0.0, 0.6, 0.85]
 const DEFAULT_STAR_BONUS := [0.0, 50.0, 120.0]
 const DEFAULT_PAR_SPEED_MPS := 25.0
 const DEFAULT_SCRAPE_BUDGET := 6.0
+const DEFAULT_COLLISION_BUDGET := 3.0
 const DEFAULT_PER_KM := 2.0
 const DEFAULT_PER_VIEWPOINT := 30.0
 const MAX_STARS := 3
@@ -31,11 +32,14 @@ static func evaluate(stats: Dictionary, goal_meters: float, completed: bool, con
 	var thresholds := _thresholds(config.get("star_thresholds"))
 	var par_speed := maxf(_to_float(config.get("par_avg_speed_mps"), DEFAULT_PAR_SPEED_MPS), 0.001)
 	var scrape_budget := maxf(_to_float(config.get("clean_scrape_budget"), DEFAULT_SCRAPE_BUDGET), 1.0)
+	var collision_budget := maxf(
+		_to_float(config.get("clean_collision_budget"), DEFAULT_COLLISION_BUDGET), 1.0)
 	var reward: Dictionary = config.get("reward", {}) if config.get("reward", {}) is Dictionary else {}
 
 	var distance := maxf(_to_float(stats.get("distance"), 0.0), 0.0)
 	var elapsed := maxf(_to_float(stats.get("elapsed"), 0.0), 0.0)
 	var scrapes := maxi(_to_int(stats.get("scrapes"), 0), 0)
+	var collisions := maxi(_to_int(stats.get("collisions"), 0), 0)
 	var captures := maxi(_to_int(stats.get("captures"), 0), 0)
 
 	# 除法保护：用时为 0 或目标为 0 时对应分项记 0，不产生无穷大
@@ -46,7 +50,8 @@ static func evaluate(stats: Dictionary, goal_meters: float, completed: bool, con
 	if goal_meters > 0.001:
 		distance_score = clampf(distance / goal_meters, 0.0, 1.0)
 	var time_score := clampf(avg_speed / par_speed, 0.0, 1.0)
-	var clean_score := clampf(1.0 - float(scrapes) / scrape_budget, 0.0, 1.0)
+	var clean_score := clampf(
+		1.0 - float(scrapes) / scrape_budget - float(collisions) / collision_budget, 0.0, 1.0)
 
 	var total := clampf(
 		w_distance * distance_score + w_time * time_score + w_clean * clean_score, 0.0, 1.0)
@@ -70,6 +75,7 @@ static func evaluate(stats: Dictionary, goal_meters: float, completed: bool, con
 		"distance": distance,
 		"elapsed": elapsed,
 		"scrapes": scrapes,
+		"collisions": collisions,
 		"captures": captures,
 		"fuel_used": maxf(_to_float(stats.get("fuel_used"), 0.0), 0.0),
 		"parts": {

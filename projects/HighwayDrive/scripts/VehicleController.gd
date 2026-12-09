@@ -57,6 +57,8 @@ var _coast_drag: float = 0.6            # 滑行滚动阻力 m/s²
 var _coast_drag_speed_coef: float = 0.015  # 风阻系数（随速度线性增长）
 # 外部动力缩放（燃油耗尽时的跛行模式）：只影响油门功率，不改变极速与滑行阻力
 var _power_scale: float = 1.0
+# 外部前进限速（与交通车辆重叠期间）：< 0 表示不限制
+var _speed_cap: float = -1.0
 
 func _ready() -> void:
 	_load_base_config()
@@ -126,6 +128,19 @@ func _load_tuning() -> void:
 func set_power_scale(scale: float) -> void:
 	_power_scale = clampf(scale, 0.05, 1.0)
 
+## 碰撞后的绝对车速（沿玩家行驶方向，可为负=被撞得倒退）。
+## 由 TrafficSystem 按一维动量守恒算好后传入；不扣健康度，扣分由结算层处理。
+func apply_collision_velocity(target_speed: float) -> void:
+	_speed = clampf(target_speed, -_reverse_max_speed if _reverse_enabled else 0.0, _base_speed)
+	_prev_speed = _speed
+
+## 外部前进限速（与前车重叠期间由 TrafficSystem 施加）：cap < 0 表示不限制。
+## 只夹前进车速上限，倒车不受影响 —— 玩家仍可刹车、倒车或转向离开重叠区。
+func set_speed_cap(cap: float) -> void:
+	_speed_cap = cap
+	if cap >= 0.0:
+		_speed = minf(_speed, cap)
+
 ## 当前车速（m/s）：观景点停车判定与燃油消耗读取
 func get_speed() -> float:
 	return _speed
@@ -166,6 +181,9 @@ func _physics_process(delta: float) -> void:
 	_handle_parking_input()
 	_update_steering(delta)
 	_update_speed(delta)
+	# 外部限速（与前车重叠）：只夹前进车速，不影响刹车 / 倒车 / 驻车分支
+	if _speed_cap >= 0.0 and _speed > _speed_cap:
+		_speed = _speed_cap
 	_move(delta)
 	# 边界判定必须用移动后的位置重采样：若沿用移动前的 road_info，
 	# lateral 滞后一帧，极速下单帧最多穿墙约 1.9m 才被拉回。
